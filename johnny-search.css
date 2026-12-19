@@ -1,0 +1,83 @@
+body.johnny-search {
+    min-width: 0;
+    background: linear-gradient(155deg, #e3f4e8, #f3f6f5 320px);
+    min-height: 100vh;
+    color: #15332e;
+}
+.johnny-search [hidden] { display: none !important; }
+.js-view {
+    padding: clamp(16px, 4vw, 32px);
+    max-width: 710px;
+    margin: 0 auto;
+    font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, system-ui, sans-serif;
+}
+.js-view header { margin: 12px 0 22px; }
+.js-brand { color: #0d694e; font-size: 12px; font-weight: 800; letter-spacing: .17em; }
+.js-view h1 { font-size: clamp(24px, 5vw, 32px); margin: 4px 0; }
+.js-view h2 { font-size: 18px; margin: 0 0 8px; }
+.js-result {
+    padding: clamp(16px, 4vw, 26px);
+    border: 1px solid #dce7e2;
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: 0 12px 36px #12392f0d;
+    overflow-wrap: anywhere;
+}
+.js-result p { margin: 0; line-height: 1.8; }
+.js-result .js-date { color: #536960; font-size: 14px; margin-bottom: 10px; }
+.js-result .js-answer { font-size: 17px; white-space: pre-wrap; }
+.js-suggestions {
+    width: 100%;
+    margin-top: 14px;
+    overflow-x: auto;
+    color-scheme: light dark;
+    isolation: isolate;
+}
+.js-sources { border-top: 1px solid #dce7e2; margin-top: 18px; padding-top: 18px; }
+.js-sources a {
+    color: #086243;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-decoration: underline;
+    text-underline-offset: .19em;
+    padding: 9px 0;
+    min-height: 44px;
+    gap: 12px;
+}
+.js-close {
+    display: block;
+    background: #0b4a39;
+    border: none;
+    color: white;
+    font-weight: 600;
+    font-size: 16px;
+    border-radius: 16px;
+    width: 100%;
+    padding: 14px;
+    cursor: pointer;
+    margin-top: 20px;
+}
+.js-loading::before {
+    content: "";
+    display: inline-block;
+    width: .9em;
+    height: .9em;
+    vertical-align: -.12em;
+    margin-right: 8px;
+    border: 2px solid #bce7d7;
+    border-top-color: #0b4a39;
+    border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .js-loading::before { animation: js-spin .8s linear infinite; }
+}
+@keyframes js-spin { to { transform: rotate(360deg); } }
+@media (prefers-color-scheme: dark) {
+    body.johnny-search { background: #10221e; color: #eff6f3; }
+    .js-result { background: #182e27; border-color: #39534b; }
+    .js-result .js-date { color: #c5d7d0; }
+    .js-brand, .js-sources a { color: #8de0bc; }
+    .js-sources { border-color: #39534b; }
+    .js-close { background: #91d7bd; color: #143b2e; }
+}

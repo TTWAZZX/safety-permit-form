@@ -1799,6 +1799,11 @@ async function initialize() {
             return;
         }
         const params = new URLSearchParams(window.location.search);
+        if (params.get('target') === 'johnny-search') {
+            const { openJohnnySearch } = await import('./johnny-search.js');
+            await openJohnnySearch(params.getAll('ticket'), window.liff);
+            return;
+        }
         const legacyAdminPage = params.get('legacy_admin');
         const legacyAdminRoutes = new Map([
             ['violation', 'admin_guard_violation.html'],
