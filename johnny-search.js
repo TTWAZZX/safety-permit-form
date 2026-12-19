@@ -116,13 +116,28 @@ function manualSearchLink(value) {
     return link;
 }
 
-function showError(card, status, google) {
+function dailyRetryEstimate(value) {
+    if (typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|\+00:00)$/.test(value)) return;
+    const retry = new Date(value);
+    const delay = retry.getTime() - Date.now();
+    if (!Number.isFinite(delay) || delay <= 0 || delay > 26 * 60 * 60 * 1000 ||
+        retry.toISOString().slice(0, 19) !== value.slice(0, 19)) return;
+    return new Intl.DateTimeFormat("th-TH", {
+        dateStyle: "long", timeStyle: "short", timeZone: "Asia/Bangkok",
+    }).format(retry);
+}
+
+function showError(card, status, google, dailyRetryAt) {
+    const estimate = status === 429 && dailyRetryEstimate(dailyRetryAt);
     const messages = {
         401: "พี่เปิดลิงก์อีกครั้งใน LINE เพื่อยืนยันตัวตนได้เลยครับ",
         403: "พี่เปิดลิงก์ด้วยบัญชี LINE ที่ส่งคำถามมานะครับ",
         410: "ลิงก์นี้เปิดไปแล้วหรือหมดเวลาแล้วครับ พี่กลับไปถามน้องอีกครั้งในแชทได้เลยครับ",
         422: "น้องยังตรวจสอบคำตอบจากเว็บไม่ได้ครับ พี่ลองระบุหัวข้อ สถานที่ หรือวันที่ให้ชัดขึ้นนะครับ",
-        429: "ตอนนี้มีการค้นหาถึงขีดจำกัดครับ พี่ลองถามใหม่ในแชทภายหลังนะครับ",
+        429: estimate
+            ? "โมเดลที่น้องใช้ค้นเว็บรุ่นหนึ่งถึงขีดจำกัดรายวันแล้วครับ คาดว่ารุ่นนี้จะค้นได้อีกครั้งประมาณ " + estimate + " น. ตามเวลาไทย พี่ลองถามใหม่ในแชทช่วงนั้นได้ครับ"
+            : "ตอนนี้การค้นเว็บถึงขีดจำกัดครับ พี่ลองถามใหม่ในแชทภายหลังนะครับ",
     };
     card.replaceChildren(element("h2", "", "ยังแสดงผลไม่ได้"),
         element("p", "", messages[status] || "การค้นหาขัดข้องชั่วคราวครับ พี่ลองถามน้องอีกครั้งในแชทนะครับ"));
@@ -130,6 +145,7 @@ function showError(card, status, google) {
         const link = manualSearchLink(google);
         if (link) {
             const option = element("div", "js-sources");
+            if (status === 429) option.append(element("p", "", "พี่กดค้นเองได้เลยครับ น้องใส่คำค้นไว้ให้แล้ว"));
             option.append(link);
             card.append(option);
         }
@@ -177,7 +193,7 @@ export async function openJohnnySearch(tickets, liff) {
         if (!res.ok) {
             const details = [422, 429, 503].includes(res.status)
                 ? await res.json().catch(() => null) : null;
-            return showError(card, res.status, details?.google);
+            return showError(card, res.status, details?.google, details?.dailyRetryAt);
         }
         displayResult(card, await res.json());
     } catch {
