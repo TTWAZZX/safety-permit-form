@@ -88,6 +88,7 @@
     storage: "Storage Explorer",
     retention: "Retention & Legal Hold",
     line: "LINE Message Usage",
+    quality: "คุณภาพคำตอบ",
     richmenu: "Rich Menu Studio",
     health: "System Health",
     audit: "Audit Log",
@@ -954,7 +955,265 @@
       : '<tr><td colspan="5" class="empty">ยังไม่มี Audit Log</td></tr>';
   }
 
+  // Queue contents live only in this authenticated tab. Use the same LIFF
+  // token, origin rules and request IDs as the rest of Control Center.
+  function createQualityView() {
+    const limit = 20;
+    const dialog = el("qualityDialog");
+    const fields = [el("qualityTopic"), el("qualityContent"), el("qualitySource")];
+    const labels = { open: "รอดำเนินการ", draft: "ฉบับร่าง", approved: "อนุมัติแล้ว", dismissed: "ปิดแล้ว" };
+    const reasons = { miss: "หาคำตอบไม่ได้", conflict: "ข้อมูลขัดกัน", negative: "ผู้ใช้แจ้งว่าไม่ช่วย" };
+    const lineId = /U[0-9a-f]{32}/ig;
+    const mask = (text) => String(text ?? "").replace(lineId, "[ปกปิด]");
+    const number = (n) => Number(n || 0).toLocaleString("th-TH");
+    const usd = (amount) => {
+      const value = Number(amount);
+      if (amount == null || !Number.isFinite(value) || value < 0) return "—";
+      if (value > 0 && value < 0.000001) return "< 0.000001";
+      return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+    };
+    const cost = (row) => {
+      const missing = Number(row.unpriced_calls);
+      if (missing > 0 && !Number(row.estimated_usd)) return "—";
+      return usd(row.estimated_usd);
+    };
+    const draft = (row) => [row.draft_topic, row.draft_content, row.source_ref].map(mask);
+    const editable = (row) => row.status === "open" || row.status === "draft";
+    let offset = 0, ticket = null, stage = "", writing = false;
+    let rows = [], canPublish = false, sequence = 0;
+
+    function renderMetrics({ metrics: m, models }) {
+      const votes = Number(m.helpful) + Number(m.unhelpful);
+      const positive = votes ? Math.round(100 * Number(m.helpful) / votes) + "%" : "—";
+      const missing = Number(m.unpriced_calls);
+      el("qualityCards").innerHTML = [
+        metric("คำถามทั้งหมด", number(m.total), `ตอบได้ ${number(m.answered)} · ถามกลับ ${number(m.clarify)}`),
+        metric("ขาดข้อมูลหรือข้อมูลขัดกัน", number(Number(m.miss) + Number(m.conflict)),
+          `หาไม่พบ ${number(m.miss)} · ขัดกัน ${number(m.conflict)} · ระบบไม่พร้อม ${number(m.unavailable)}`,
+          Number(m.conflict) ? "warn" : ""),
+        metric("ผู้ประเมินที่เห็นว่าช่วยได้", positive,
+          votes ? `ช่วยได้ ${number(m.helpful)} · ไม่ช่วย ${number(m.unhelpful)}` : "ยังไม่มีการประเมิน"),
+        metric("ค่าใช้จ่ายโดยประมาณ (USD)", cost(m),
+          missing ? `ยังไม่รวม ${number(missing)} ครั้งที่ไม่มีราคา` : "คำนวณจากการใช้งานที่บันทึกไว้"),
+      ].join("");
+      el("qualityModels").innerHTML = models.map((row) => `
+        <tr>
+          <td data-label="โมเดล">${escapeHtml(mask(row.model))}</td>
+          <td data-label="เรียกใช้">${number(row.calls)}</td>
+          <td data-label="อินพุต">${number(row.input)}</td>
+          <td data-label="เอาต์พุต">${number(row.output)}</td>
+          <td data-label="คิด">${number(row.thinking)}</td>
+          <td data-label="เครื่องมือ">${number(row.tools)}</td>
+          <td data-label="โทเคนรวม">${number(row.total)}</td>
+          <td data-label="ค้นเว็บ">${number(row.searches)}</td>
+          <td data-label="ประมาณการ USD">${escapeHtml(cost(row))}
+            ${Number(row.unpriced_calls) ? `<br>ขาดราคา ${number(row.unpriced_calls)} ครั้ง` : ""}
+          </td>
+        </tr>`).join("") || '<tr><td colspan="9">ยังไม่มีการเรียกใช้ที่บันทึกไว้</td></tr>';
+    }
+
+    function renderQueue(count) {
+      const end = offset + rows.length;
+      const range = count ? `แสดง ${number(offset + 1)}–${number(end)} จาก ${number(count)} หัวข้อ` : "";
+      el("qualityScope").textContent = range;
+      el("qualityItems").innerHTML = rows.map((row, index) => {
+        const tag = row.reason === "conflict" ? "danger" : row.reason === "negative" ? "warning" : "";
+        const source = /^\d+$/.test(String(row.source_id)) && Number(row.revision) > 0
+          ? ` · อ้างอิงเอกสาร ${number(row.source_id)} ฉบับ ${number(row.revision)}` : "";
+        const name = escapeHtml(mask(row.topic));
+        const label = editable(row) ? (row.status === "draft" ? "ตรวจฉบับร่าง" : "ทบทวน") : "ดูรายละเอียด";
+        return `<article class="quality-row">
+          <div>
+            <div class="quality-tags">
+              <span class="badge ${tag}">${escapeHtml(reasons[row.reason] || "รอตรวจสอบ")}</span>
+              <small>${escapeHtml(labels[row.status])} · ${number(row.count)} ครั้ง</small>
+            </div>
+            <h4>${name} <span class="quality-intent">· ${escapeHtml(mask(row.intent))}</span></h4>
+            <small>พบล่าสุด ${escapeHtml(formatDate(row.last_seen))}${source}</small>
+          </div>
+          <button class="button ghost" type="button" data-review-index="${index}" aria-label="${label} ${name}">${label}</button>
+        </article>`;
+      }).join("") || '<p class="empty">ยังไม่มีหัวข้อในสถานะนี้</p>';
+      el("qualityPrev").disabled = offset === 0;
+      el("qualityNext").disabled = end >= count;
+      el("qualityPrev").parentElement.hidden = count <= limit;
+    }
+
+    async function load(message = "") {
+      if (writing || dialog.open) return;
+      const current = ++sequence;
+      const info = el("qualityNotice");
+      const report = el("qualityReport");
+      const params = { days: el("qualityDays").value, status: el("qualityStatus").value, limit, offset };
+      report.hidden = true;
+      rows = [];
+      canPublish = false;
+      info.hidden = false;
+      info.className = "notice";
+      info.textContent = "กำลังโหลดผลประเมินและรายการทบทวน…";
+      try {
+        const data = await api("quality", { params });
+        if (current !== sequence) return;
+        if (!data.ok || !data.metrics || !Array.isArray(data.models) || !Array.isArray(data.items) ||
+            !Number.isSafeInteger(data.count) || data.count < 0) throw Error("invalid report");
+        if (offset && offset >= data.count) {
+          offset = Math.max(0, Math.floor((data.count - 1) / limit) * limit);
+          return load(message);
+        }
+        rows = data.items;
+        canPublish = data.can_publish === true;
+        renderMetrics(data);
+        renderQueue(data.count);
+        info.textContent = message;
+        info.hidden = !message;
+        report.hidden = false;
+      } catch {
+        if (current !== sequence) return;
+        info.className = "notice error";
+        info.textContent = (message ? message + " · " : "") + "โหลดผลประเมินไม่ได้ กรุณาตรวจสิทธิ์แล้วกดรีเฟรช";
+      }
+    }
+
+    const modified = () => fields.some((node, i) => node.value !== draft(ticket)[i]);
+    function controls() {
+      if (!ticket) return;
+      const dirty = modified();
+      const edit = stage === "edit";
+      const publish = stage === "approve";
+      const decision = publish || stage === "dismiss";
+      const stored = ticket.status === "draft" && draft(ticket).every((value) => value.trim());
+      el("qualityFields").hidden = !edit;
+      el("qualityPreview").hidden = edit || !ticket.draft_topic;
+      el("qualityDismiss").hidden = !edit;
+      el("qualitySave").hidden = !edit;
+      el("qualityReview").hidden = !edit || !canPublish || !stored;
+      el("qualityCommit").hidden = !decision;
+      el("qualityClose").textContent = decision ? "ย้อนกลับ" : "ปิด";
+      el("qualityClose").disabled = writing;
+      el("qualityDismiss").disabled = writing || dirty;
+      el("qualitySave").disabled = writing || !dirty;
+      el("qualityReview").disabled = writing || dirty;
+      fields.forEach((node) => { node.disabled = writing; });
+      const commit = el("qualityCommit");
+      commit.className = "button " + (publish ? "primary" : "danger");
+      commit.disabled = writing || !decision;
+      commit.textContent = publish ? "ยืนยันเผยแพร่หัวข้อใหม่" : "ยืนยันปิดรายการ";
+      el("qualityStage").textContent = `${labels[ticket.status]} · รุ่นที่ ${number(ticket.version)}`;
+      el("qualityTitle").textContent = publish ? "ตรวจเนื้อหาก่อนเผยแพร่" :
+        stage === "dismiss" ? "ปิดรายการนี้หรือไม่" : edit ? "ทบทวนหัวข้อ" : "รายละเอียดการทบทวน";
+      el("qualityHint").textContent = writing ? "กำลังบันทึก…" :
+        publish ? "เมื่อยืนยัน ระบบจะเพิ่มหัวข้อใหม่นี้ในคลังความรู้ที่จอห์นนี่ใช้ตอบพนักงาน" :
+        stage === "dismiss" ? "รายการนี้จะออกจากคิวโดยไม่มีการเพิ่มข้อมูลในคลังความรู้" :
+        !edit ? "รายการนี้ดำเนินการแล้ว" :
+        dirty ? "บันทึกการแก้ไขก่อนตัดสินใจ" :
+        canPublish ? "เฉพาะฉบับร่างที่บันทึกแล้วจึงจะเผยแพร่ได้" : "คุณบันทึกฉบับร่างได้ ผู้ดูแลหลักเป็นผู้อนุมัติการเผยแพร่";
+    }
+
+    function showProblem(text) {
+      const problem = el("qualityProblem");
+      problem.textContent = text;
+      problem.hidden = !text;
+      if (text) problem.scrollIntoView({ block: "nearest" });
+    }
+    function changeStage(next) {
+      stage = next;
+      showProblem("");
+      controls();
+      dialog.scrollTop = 0;
+      if (dialog.open) el("qualityClose").focus({ preventScroll: true });
+    }
+    function open(row) {
+      if (!row || dialog.open || writing || !Object.hasOwn(labels, row.status) ||
+          !Number.isSafeInteger(row.version) || row.version < 1) return;
+      ticket = row;
+      el("qualityContext").textContent = mask(`${row.topic} · ${row.intent}`);
+      const values = draft(row);
+      fields.forEach((node, i) => { node.value = values[i]; });
+      el("qualitySavedTitle").textContent = values[0];
+      el("qualitySavedContent").textContent = values[1];
+      el("qualitySavedSource").textContent = "แหล่งอ้างอิง · " + values[2];
+      changeStage(editable(row) ? "edit" : "view");
+      dialog.showModal();
+    }
+    function close() {
+      if (writing || !ticket) return;
+      if (stage === "approve" || stage === "dismiss") return changeStage("edit");
+      if (stage === "edit" && modified() && !window.confirm("ทิ้งการแก้ไขที่ยังไม่ได้บันทึกหรือไม่")) return;
+      dialog.close();
+      ticket = null;
+    }
+
+    async function submit() {
+      if (writing || !ticket || !editable(ticket) || !dialog.open || stage === "view") return;
+      const payload = { id: ticket.id, version: ticket.version };
+      let done = "";
+      if (stage === "edit") {
+        if (!modified()) return;
+        for (const field of fields) {
+          const value = field.value.trim();
+          if (value !== mask(value) || value.length < field.minLength || value.length > field.maxLength) {
+            field.focus();
+            return showProblem(`กรุณากรอก ${field.minLength}–${field.maxLength} อักขระ และงดรหัสผู้ใช้ LINE`);
+          }
+        }
+        payload.action = "QUALITY_DRAFT";
+        [payload.topic, payload.content, payload.source_ref] = fields.map((node) => node.value.trim());
+        done = "บันทึกฉบับร่างแล้ว ยังไม่ได้เผยแพร่";
+      } else if (stage === "approve" && canPublish && !modified() && ticket.status === "draft") {
+        payload.action = "QUALITY_APPROVE";
+        payload.confirm = "APPROVE_KNOWLEDGE";
+        done = "เพิ่มหัวข้อใหม่ในคลังความรู้แล้ว";
+      } else if (stage === "dismiss" && !modified()) {
+        payload.action = "QUALITY_DISMISS";
+        payload.confirm = "DISMISS_QUALITY";
+        done = "ปิดรายการแล้ว";
+      } else return;
+      writing = true;
+      showProblem("");
+      controls();
+      try {
+        const result = await action(payload);
+        if (result.ok !== true || result.id !== ticket.id) throw Error("no confirmation");
+        dialog.close();
+        ticket = null;
+        state.loaded.delete("audit");
+      } catch (error) {
+        if (/^[ก-๙]/.test(error.message)) {
+          showProblem(mask(error.message).slice(0, 280));
+        } else if (/duplicate|exists/i.test(error.message)) {
+          showProblem("มีหัวข้อนี้แล้ว กรุณาตรวจหัวข้อเดิมก่อนเพิ่มหัวข้อใหม่");
+        } else {
+          showProblem("ยังยืนยันการบันทึกไม่ได้ กรุณาเก็บข้อความที่แก้ไขไว้แล้วปิดหน้าต่างและรีเฟรชเพื่อตรวจรุ่นล่าสุด");
+        }
+        return;
+      } finally {
+        writing = false;
+        controls();
+      }
+      await load(done);
+    }
+    el("qualityRefresh").onclick = () => load();
+    el("qualityDays").onchange = () => load();
+    el("qualityStatus").onchange = () => { offset = 0; load(); };
+    el("qualityPrev").onclick = () => { offset = Math.max(0, offset - limit); load(); };
+    el("qualityNext").onclick = () => { offset += limit; load(); };
+    el("qualityItems").onclick = (event) => {
+      const button = event.target.closest("[data-review-index]");
+      if (button) open(rows[Number(button.dataset.reviewIndex)]);
+    };
+    dialog.oncancel = (event) => { event.preventDefault(); close(); };
+    el("qualityClose").onclick = close;
+    el("qualityFields").oninput = controls;
+    el("qualitySave").onclick = submit;
+    el("qualityCommit").onclick = submit;
+    el("qualityReview").onclick = () => changeStage("approve");
+    el("qualityDismiss").onclick = () => changeStage("dismiss");
+    return () => load();
+  }
+  let refreshQuality;
+
   const loaders = {
+    quality: () => (refreshQuality ??= createQualityView())(),
     overview: loadOverview,
     storage: loadStorage,
     retention: loadRetention,

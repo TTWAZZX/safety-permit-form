@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-1" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js" defer></script>
+    <script src="system-monitor.js?v=quality-1" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -77,6 +77,9 @@
           </button>
           <button class="nav-button" data-view="line">
             <span>◉</span>LINE Usage
+          </button>
+          <button class="nav-button" data-view="quality">
+            <span>◎</span>คุณภาพคำตอบ
           </button>
           <button class="nav-button" data-view="richmenu">
             <span>▦</span>Rich Menu Studio
@@ -346,6 +349,100 @@
               </div>
             </div>
             <div id="lineDataNotice" class="governance-banner line-note"></div>
+          </section>
+
+          <section id="view-quality" class="view" data-panel="quality" hidden>
+            <header class="section-heading action-heading">
+              <div>
+                <p class="eyebrow">JOHNNY · QUALITY</p>
+                <h2>คำตอบและความคิดเห็น</h2>
+                <p>นับเฉพาะคำถามที่จอห์นนี่บันทึกไว้ คะแนนความพอใจมาจากผู้ที่กดประเมินเท่านั้น การตรวจความถูกต้องต้องเทียบกับเอกสาร</p>
+              </div>
+              <div class="quality-tools">
+                <label>ช่วงสรุป
+                  <select id="qualityDays">
+                    <option value="1">24 ชั่วโมง</option>
+                    <option value="7" selected>7 วัน</option>
+                    <option value="14">14 วัน</option>
+                    <option value="30">30 วัน</option>
+                  </select>
+                </label>
+                <button id="qualityRefresh" type="button" class="button ghost">รีเฟรช</button>
+              </div>
+            </header>
+            <p id="qualityNotice" role="status" class="notice" hidden></p>
+            <div id="qualityReport" hidden>
+              <div id="qualityCards" class="metric-grid"></div>
+              <details class="panel quality-cost">
+                <summary>การใช้งาน Gemini และค่าใช้จ่ายโดยประมาณ</summary>
+                <p class="quality-caption">ประมาณการ USD ก่อนหักโควตาฟรีและส่วนลด เฉพาะรายการที่มีอัตราราคา ยอดจริงให้ตรวจจากใบแจ้งค่าบริการ</p>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr>
+                      <th>โมเดล</th><th>เรียกใช้</th><th>อินพุต</th><th>เอาต์พุต</th>
+                      <th>คิด</th><th>เครื่องมือ</th><th>โทเคนรวม</th><th>ค้นเว็บ</th><th>ประมาณการ USD</th>
+                    </tr></thead>
+                    <tbody id="qualityModels"></tbody>
+                  </table>
+                </div>
+              </details>
+              <article class="panel quality-work">
+                <header class="panel-heading action-heading">
+                  <div>
+                    <p class="eyebrow">REVIEW</p>
+                    <h3>หัวข้อที่ต้องทบทวน</h3>
+                    <p class="quality-caption">รวมทุกช่วงเวลา จัดกลุ่มตามหัวข้อและสิ่งที่ผู้ใช้ต้องการทราบ</p>
+                  </div>
+                  <label class="quality-tools">สถานะ
+                    <select id="qualityStatus">
+                      <option value="open">รอดำเนินการและฉบับร่าง</option>
+                      <option value="approved">อนุมัติแล้ว</option>
+                      <option value="dismissed">ปิดแล้ว</option>
+                      <option value="all">ทุกสถานะ</option>
+                    </select>
+                  </label>
+                </header>
+                <p id="qualityScope" class="quality-caption" aria-live="polite"></p>
+                <div id="qualityItems"></div>
+                <nav class="quality-pager" aria-label="หน้ารายการทบทวน">
+                  <button id="qualityPrev" type="button" class="button ghost">ก่อนหน้า</button>
+                  <button id="qualityNext" type="button" class="button ghost">ถัดไป</button>
+                </nav>
+              </article>
+            </div>
+            <dialog id="qualityDialog" class="confirm-dialog" aria-labelledby="qualityTitle">
+              <div class="quality-dialog-body">
+                <p class="eyebrow" id="qualityStage"></p>
+                <h2 id="qualityTitle"></h2>
+                <p id="qualityContext"></p>
+                <div id="qualityFields" class="editor-panel">
+                  <label>ชื่อหัวข้อใหม่
+                    <input id="qualityTopic" type="text" minlength="3" maxlength="140" required autocomplete="off" />
+                  </label>
+                  <label>คำตอบและเงื่อนไข
+                    <textarea id="qualityContent" rows="7" minlength="10" maxlength="4000" required></textarea>
+                  </label>
+                  <label>เอกสารอ้างอิงและฉบับ
+                    <input id="qualitySource" type="text" minlength="3" maxlength="240" required autocomplete="off" />
+                  </label>
+                  <small>ตรวจข้อมูลกับเจ้าของเรื่องก่อนเผยแพร่ งดชื่อพนักงาน เบอร์ติดต่อส่วนตัว รหัสผ่าน และข้อมูลธุรกรรม</small>
+                </div>
+                <article id="qualityPreview" hidden>
+                  <h3 id="qualitySavedTitle"></h3>
+                  <div id="qualitySavedContent"></div>
+                  <p id="qualitySavedSource"></p>
+                </article>
+                <p id="qualityHint"></p>
+                <div id="qualityProblem" role="alert" class="notice error" hidden></div>
+                <div class="dialog-actions">
+                  <button class="button ghost" id="qualityClose" type="button">ปิด</button>
+                  <button class="button warning" id="qualityDismiss" type="button">ปิดรายการ</button>
+                  <button class="button ghost" id="qualitySave" type="button">บันทึกร่าง</button>
+                  <button class="button primary" id="qualityReview" type="button">ตรวจร่างก่อนเผยแพร่</button>
+                  <button class="button primary" id="qualityCommit" type="button" hidden></button>
+                </div>
+              </div>
+            </dialog>
           </section>
 
           <section id="view-richmenu" class="view" data-panel="richmenu" hidden>
