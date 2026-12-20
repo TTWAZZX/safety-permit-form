@@ -388,6 +388,81 @@ textarea {
   color: var(--green-900);
   line-height: 1.6;
 }
+#qualityAnalysis { scroll-margin-top: 120px; }
+#qualityAnalysis .panel-heading {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+#qualityAnalysis .panel-heading > div:first-child {
+  flex: 1 1 320px;
+}
+#qualityAnalysis .panel-heading .quality-caption {
+  margin-bottom: 0;
+  max-width: 72ch;
+}
+#qualityAnalysisStatus:not(.error) {
+  color: var(--green-950);
+  font-weight: 700;
+}
+#qualityAnalysisStatus:not(:empty):not(.error) {
+  background: var(--mint);
+  padding: 12px 14px;
+  line-height: 1.6;
+  border-radius: 12px;
+}
+#qualityAnalysisStatus:empty { margin: 0; }
+#qualityFindings:empty,
+#qualityAnalysisNote:empty {
+  display: none;
+}
+#qualityFindings {
+  list-style: none;
+  padding: 0;
+  counter-reset: finding;
+  margin: 0 0 12px;
+  color: var(--green-950);
+  line-height: 1.6;
+}
+#qualityFindings li {
+  position: relative;
+  counter-increment: finding;
+  padding: 14px 0 14px 38px;
+}
+#qualityFindings li + li { border-top: 1px solid var(--line); }
+#qualityFindings li::before {
+  content: counter(finding);
+  position: absolute;
+  inset: 14px auto auto 0;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 800;
+  background: var(--mint);
+  color: var(--green-800);
+}
+#qualityFindings h4,
+#qualityFindings p {
+  margin: 0;
+}
+#qualityFindings p {
+  margin-top: 4px;
+  color: var(--ink);
+}
+#qualityFindings strong {
+  color: var(--green-900);
+}
+@media (max-width: 820px) {
+  #qualityAnalysis .panel-heading > div:first-child {
+    flex: auto;
+  }
+  #qualityAnalysis .quality-tools,
+  #qualityAnalyze {
+    width: 100%;
+  }
+}
 .quality-cost summary {
   font-weight: 800;
   color: var(--green-900);

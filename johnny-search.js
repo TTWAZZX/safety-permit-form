@@ -153,6 +153,12 @@ function showError(card, status, google, dailyRetryAt) {
 }
 
 export async function openJohnnySearch(tickets, liff) {
+    // Only select a view here. The Edge Function verifies the LINE account
+    // and ticket independently before allowing a second search.
+    if (new URLSearchParams(location.search).get("pilot") === "15") {
+        const pilot = await import("./johnny-search-15.js");
+        return pilot.openJohnnySearch(tickets, liff);
+    }
     const style = document.createElement("link");
     style.rel = "stylesheet";
     style.href = new URL("./johnny-search.css", import.meta.url).href;

@@ -208,7 +208,7 @@
         /* handled below */
       }
       if (!response.ok)
-        throw new Error(payload.error || `HTTP ${response.status}`);
+        throw Object.assign(new Error(payload.error || `HTTP ${response.status}`), { status: response.status });
       return payload;
     } finally {
       window.clearTimeout(timeout);
@@ -1010,6 +1010,93 @@
       }
     }
 
+    const analysis = el("qualityAnalysis");
+    const analysisDays = el("qualityAnalysisDays");
+    const analyze = el("qualityAnalyze");
+    const analysisStatus = el("qualityAnalysisStatus");
+    const findings = el("qualityFindings");
+    const analysisNote = el("qualityAnalysisNote");
+    let generation = 0;
+
+    function resetAnalysis() {
+      generation++;
+      analysisStatus.className = "";
+      analysisStatus.textContent = "";
+      findings.replaceChildren();
+      analysisNote.textContent = "";
+    }
+    function analysisAccess(allowed) {
+      analysis.hidden = !allowed;
+      if (!allowed) resetAnalysis();
+    }
+    function renderAnalysis(data, days) {
+      const count = (n) => Number.isSafeInteger(n) && n >= 0;
+      const validFinding = (row) => row && [row.title, row.evidence, row.suggestion].every(safeNote);
+      if (data?.ok !== true || data.days !== days || !count(data.total) ||
+          !count(data.unpriced_calls) || !safeNote(data.note) ||
+          !(data.estimated_usd === null || Number.isFinite(data.estimated_usd) && data.estimated_usd >= 0) ||
+          !Array.isArray(data.findings) || data.findings.length > 3 ||
+          !data.findings.every(validFinding) || !data.total && data.findings.length) {
+        throw Error("invalid analysis");
+      }
+      const fragment = document.createDocumentFragment();
+      for (const item of data.findings) {
+        const row = document.createElement("li");
+        const title = document.createElement("h4");
+        title.textContent = mask(item.title);
+        row.append(title);
+        for (const [label, value] of [["ข้อมูลที่พบ", item.evidence], ["ข้อเสนอแนะ", item.suggestion]]) {
+          const line = document.createElement("p");
+          const key = document.createElement("strong");
+          key.textContent = label + " ";
+          line.append(key, mask(value));
+          row.append(line);
+        }
+        fragment.append(row);
+      }
+      const summary = ["ย้อนหลัง " + number(days) + " วัน"];
+      if (data.total) {
+        summary.push(number(data.total) + " คำถาม");
+        summary.push(cost(data) === "—" ? "ยังประเมินค่าใช้จ่ายไม่ได้" : "ค่าใช้จ่ายโดยประมาณ " + cost(data) + " USD");
+        if (data.unpriced_calls) summary.push("ยังไม่รวม " + number(data.unpriced_calls) + " ครั้งที่ไม่มีราคา");
+        if (!data.findings.length) summary.push("ยังไม่มีข้อเสนอแนะ");
+      } else {
+        summary.push("ยังไม่มีคำถามให้วิเคราะห์");
+      }
+      findings.replaceChildren(fragment);
+      analysisNote.textContent = mask(data.note);
+      analysisStatus.textContent = summary.join(" · ");
+    }
+    analysisDays.onchange = resetAnalysis;
+    analyze.onclick = async () => {
+      const days = Number(analysisDays.value);
+      if (!canPublish || analysis.hidden || analyze.disabled || ![3, 7].includes(days)) return;
+      resetAnalysis();
+      const current = generation;
+      analyze.disabled = analysisDays.disabled = true;
+      findings.setAttribute("aria-busy", "true");
+      analysisStatus.textContent = "กำลังวิเคราะห์สถิติย้อนหลัง " + days + " วัน…";
+      try {
+        // This endpoint accepts a bare UUID. Never send review rows or draft content.
+        const data = await api("action", {
+          method: "POST", timeout: 30000,
+          body: { action: "QUALITY_ANALYZE", days, request_id: crypto.randomUUID() },
+        });
+        if (current === generation) renderAnalysis(data, days);
+      } catch (error) {
+        if (current !== generation) return;
+        analysisStatus.className = "notice error";
+        analysisStatus.textContent = ({
+          403: "เฉพาะผู้ดูแลหลักที่ใช้คำสั่งนี้ได้ กรุณารีเฟรชเพื่อตรวจสิทธิ์",
+          409: "ระบบรับคำขอนี้ไปแล้ว กรุณาตรวจสอบก่อนสั่งวิเคราะห์อีกครั้ง",
+          429: "กรุณารออย่างน้อยหนึ่งนาทีก่อนวิเคราะห์อีกครั้ง",
+        })[error?.status] || "ยังแสดงผลวิเคราะห์ไม่ได้ กรุณาลองอีกครั้งภายหลัง";
+      } finally {
+        analyze.disabled = analysisDays.disabled = false;
+        findings.removeAttribute("aria-busy");
+      }
+    };
+
     // Ranking applies to this page only. Bind actions to the same ordered
     // array as the displayed rows, keeping the original ID and version.
     function rankPage(ids) {
@@ -1105,6 +1192,7 @@
         }
         rows = data.items;
         canPublish = data.can_publish === true;
+        analysisAccess(canPublish);
         const summary = data.learning?.days === Number(params.days) ? data.learning : null;
         renderMetrics(data, summary);
         renderLearning(summary);
@@ -1114,6 +1202,7 @@
         report.hidden = false;
       } catch {
         if (current !== sequence) return;
+        analysisAccess(false);
         info.className = "notice error";
         info.textContent = (message ? message + " · " : "") + "โหลดผลประเมินไม่ได้ กรุณาตรวจสิทธิ์แล้วกดรีเฟรช";
       }

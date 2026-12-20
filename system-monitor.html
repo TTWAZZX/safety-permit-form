@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-12" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-15" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-12" defer></script>
+    <script src="system-monitor.js?v=quality-15" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -378,6 +378,28 @@
                 <p id="qualityRates"></p>
                 <ul id="qualitySignals"></ul>
               </aside>
+              <article id="qualityAnalysis" class="panel" aria-labelledby="qualityAnalysisTitle" hidden>
+                <header class="panel-heading action-heading">
+                  <div>
+                    <p class="eyebrow">สำหรับผู้ดูแลหลัก</p>
+                    <h3 id="qualityAnalysisTitle">วิเคราะห์คุณภาพคำตอบด้วย AI</h3>
+                    <p class="quality-caption" id="qualityAnalysisHint">Gemini จะใช้สถิติรวมเพื่อเสนอสิ่งที่ควรปรับปรุง การวิเคราะห์อาจมีค่าใช้จ่ายและจะไม่มีการแก้คลังความรู้อัตโนมัติ</p>
+                  </div>
+                  <div class="quality-tools">
+                    <label>ช่วงวิเคราะห์
+                      <select id="qualityAnalysisDays">
+                        <option value="3">3 วันล่าสุด</option>
+                        <option value="7" selected>7 วันล่าสุด</option>
+                      </select>
+                    </label>
+                    <button id="qualityAnalyze" type="button" class="button primary"
+                      aria-describedby="qualityAnalysisHint" aria-controls="qualityFindings">วิเคราะห์ด้วย AI</button>
+                  </div>
+                </header>
+                <p id="qualityAnalysisStatus" role="status" aria-atomic="true"></p>
+                <ol id="qualityFindings"></ol>
+                <p class="quality-caption" id="qualityAnalysisNote"></p>
+              </article>
               <details class="panel quality-cost">
                 <summary>การใช้งาน Gemini และค่าใช้จ่ายโดยประมาณ</summary>
                 <p class="quality-caption">ประมาณการ USD ก่อนหักโควตาฟรีและส่วนลด เฉพาะรายการที่มีอัตราราคา ยอดจริงให้ตรวจจากใบแจ้งค่าบริการ</p>
