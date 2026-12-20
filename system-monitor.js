@@ -2056,7 +2056,8 @@
       const banner = el("qualityChanges");
       const approved = ticket.status === "approved";
       const compare = approved && canPublish && !!ticket.editor_target && !!ticket.editor_revision;
-      el("qualityPublished").hidden = !compare;
+      el("qualityPublished").hidden = !approved || !canPublish;
+      el("qualityCompareApproved").hidden = !compare;
       banner.classList.remove("jq-same");
       banner.hidden = false;
       if (approved) {
@@ -2081,6 +2082,109 @@
       } else if (publish) {
         banner.textContent = "เมื่ออนุมัติ ระบบจะเพิ่มหัวข้อใหม่ในคลังคู่มือ โดยไม่เขียนทับเล่มเดิม";
       } else banner.hidden = true;
+    }
+    // Read the publication separately from the write. An unavailable check
+    // must never trigger another approval or erase a confirmed receipt.
+    const checkPublished = el("qualityVerifyPublished");
+    const publication = el("qualityPublication");
+    const publicationTrial = el("qualityPublicationTrial");
+    const positiveId = n => Number.isSafeInteger(n) && n > 0;
+    const publishedEdition = row => row.editor_target ? row.editor_revision + 1 : 1;
+    function publishedUsage({usage,approved_revision}) {
+      const label = "แชท 7 วันล่าสุด · ฉบับ " + approved_revision + " · ";
+      const unavailable = label + "ยังอ่านสถิติไม่ได้ ลองตรวจผลอีกครั้งภายหลัง";
+      if (!usage) return unavailable;
+      if (usage.events === 0) return label + "ยังไม่มีแชทที่ระบุว่าใช้ฉบับนี้ จึงยังสรุปคุณภาพคำตอบไม่ได้";
+      const outcomes = ["answered","miss","conflict","clarify","unavailable"];
+      if (![...outcomes,"events","helpful","unhelpful"].every(k=>Number.isSafeInteger(usage[k]) && usage[k]>=0) ||
+          outcomes.reduce((n,k)=>n+usage[k],0)!==usage.events ||
+          usage.helpful + usage.unhelpful > usage.answered) return unavailable;
+      return label + "พบ " + number(usage.events) + " คำถามที่ระบุฉบับนี้ ตอบได้ " + number(usage.answered) +
+        " · ถามกลับ " + number(usage.clarify) + " · หาไม่พบ " + number(usage.miss) +
+        " · ข้อมูลขัดกัน " + number(usage.conflict) + " · ระบบไม่พร้อม " + number(usage.unavailable) +
+        (usage.helpful + usage.unhelpful ? " · ช่วยได้ " + number(usage.helpful) + " / ไม่ช่วย " + number(usage.unhelpful) : " · ยังไม่มีผู้ประเมิน");
+    }
+    async function readPublication(row, includeUsage = false) {
+      const data = await tool("QUALITY_PUBLICATION", {id:row.id, version:row.version, ...(includeUsage ? {include_usage:true} : {})});
+      const fields = {topic:"ชื่อเรื่อง", content:"เนื้อหา", source_ref:"ที่มา", review_status:"สถานะการอนุมัติ"};
+      const expected = row.editor_target || row.knowledge_id;
+      if (data.ok !== true || data.id !== row.id || data.version !== row.version ||
+          !positiveId(data.target) || (expected && data.target !== expected) ||
+          !positiveId(data.approved_revision) || data.approved_revision !== publishedEdition(row) ||
+          typeof data.indexed !== "boolean" || typeof data.searchable !== "boolean" ||
+          !Array.isArray(data.differences) || !data.differences.every(k => Object.hasOwn(fields,k)) ||
+          (data.state === "missing" ? data.revision !== null : !positiveId(data.revision))) throw Error();
+      const {state, revision, approved_revision:issued, differences} = data;
+      const available = ["current","newer","different"].includes(state);
+      if (available && (state === "newer" ? revision <= issued :
+            revision !== issued || (state === "current") !== (differences.length === 0)) ||
+          !available && data.searchable) throw Error();
+      const titles = {
+        current:"ตรงกับที่อนุมัติทั้งชื่อเรื่อง เนื้อหา และที่มา",
+        newer:"มีฉบับใหม่กว่าที่อนุมัติในงานนี้",
+        different:"ข้อมูลเปลี่ยนไปในฉบับเดิม",
+        missing:"ไม่พบเลขคู่มือนี้ในคลังแล้ว",
+        hidden:"ตอนนี้ยังเปิดคู่มือฉบับนี้เพื่อตรวจไม่ได้",
+        inconsistent:"เลขฉบับในคลังเก่ากว่าฉบับที่อนุมัติ",
+      };
+      if (!Object.hasOwn(titles,state)) throw Error();
+      const summary = "คู่มือเลขที่ " + data.target + " · อนุมัติฉบับ " + issued +
+        (revision && revision !== issued ? " · ปัจจุบันฉบับ " + revision : "") + " — " + titles[state];
+      const detail = !available ? "ตรวจสถานะและวันที่มีผลที่คลังคู่มือก่อนแก้ไขหรือเพิ่มหัวข้อ" :
+        differences.length ? "สิ่งที่เปลี่ยนไป ได้แก่ " + differences.map(k => fields[k]).join(" · ") :
+        state === "newer" ? "ชื่อเรื่อง เนื้อหา และที่มายังตรงกัน อาจมีการปรับคำค้นหรือคืนฉบับ" : "";
+      const search = !available ? "" : !data.searchable ? "ยังทดสอบการค้นไม่ได้ กรุณาตรวจชื่อเรื่องและสถานะคู่มือ" :
+        data.indexed ? "พร้อมให้ลองค้นฉบับปัจจุบันได้ทั้งจากชื่อและคำในคู่มือ" :
+        "ยังไม่พร้อมค้นตามความหมาย แต่ลองค้นด้วยคำในคู่มือได้เลย";
+      return {summary, detail, search, data, warn:state !== "current" || !data.searchable || !data.indexed};
+    }
+    let publicationEpoch = 0;
+    checkPublished.onclick = async () => {
+      const row = ticket, opened = publicationEpoch;
+      if (!dialog.open || checkPublished.disabled || !canPublish || row?.status !== "approved") return;
+      const active = () => dialog.open && opened === publicationEpoch && canPublish && ticket === row;
+      const status = el("qualityPublicationStatus");
+      checkPublished.disabled = true;
+      publication.hidden = false;
+      publication.removeAttribute("data-warning");
+      publicationTrial.replaceChildren();
+      status.textContent = "กำลังเทียบข้อมูลกับคู่มือที่ใช้อยู่…";
+      try {
+        const {summary,detail,search,data,warn} = await readPublication(row,true);
+        if (!active()) return;
+        publication.toggleAttribute("data-warning",warn);
+        status.replaceChildren(part("strong",summary));
+        if (detail) status.append(part("p",detail));
+        status.append(part("p",publishedUsage(data),"jq-usage"));
+        if (search) status.append(part("p",search));
+        if (data.searchable) guideTrial(publicationTrial,{id:data.target,revision:data.revision},null,true);
+      } catch (err) {
+        if (!active()) return;
+        publication.setAttribute("data-warning","");
+        status.textContent = err?.status === 409 ? "งานนี้เปลี่ยนแล้ว ปิดหน้าต่างและอัปเดตข้อมูลก่อนตรวจอีกครั้ง" :
+          "ยังตรวจคู่มือฉบับปัจจุบันไม่ได้ ลองตรวจผลอีกครั้งได้โดยไม่ต้องอนุมัติซ้ำ";
+      } finally {
+        if (active()) checkPublished.disabled = false;
+      }
+    };
+    async function showReceipt(row, info, current) {
+      const valid = () => current === sequence && canPublish;
+      const line = part("span","กำลังตรวจคู่มือในคลัง…","jq-receipt");
+      info.append(line);
+      try {
+        const check = await readPublication(row);
+        if (!valid()) return;
+        line.textContent = check.summary + (check.search && check.warn ? " · " + check.search : "");
+        line.classList.toggle("jq-bad",check.warn);
+      } catch {
+        if (!valid()) return;
+        line.textContent = "ยังตรวจฉบับปัจจุบันไม่ได้ ลองตรวจอีกครั้งโดยไม่ต้องอนุมัติซ้ำ";
+      }
+      info.append(command("ดูผลและลองค้น", () => {
+        if (!valid() || dialog.open) return;
+        open(row);
+        if (dialog.open && ticket === row) checkPublished.click();
+      }));
     }
     // Compare the stored draft against the snapshot bound to this ticket, not
     // the latest manual or the source that happened to trigger the question.
@@ -2153,16 +2257,16 @@
         queryField.focus();
       }));
     }
-    function guideTrial(entry, doc, open) {
+    function guideTrial(entry, doc, open, published = false) {
       const row = ticket, epoch = toolEpoch;
-      const parent = open ? guideBox : evidence;
-      const current = () => dialog.open && stage === "edit" && canPublish && row === ticket &&
-        epoch === toolEpoch && parent.contains(entry);
+      const parent = published ? publicationTrial : open ? guideBox : evidence;
+      const current = () => dialog.open && stage === (published ? "view" : "edit") && canPublish && row === ticket &&
+        epoch === toolEpoch && parent.contains(panel);
       const actions = part("div",null,"jq-trial-actions");
       const panel = part("div",null,"jq-trial");
       panel.id = "qualityTrial-" + doc.id;
       panel.hidden = true;
-      const toggle = command("ลองค้นซ้ำ", () => {
+      const toggle = command(published ? "ลองค้นฉบับปัจจุบัน" : "ลองค้นซ้ำ", () => {
         if (!current() || aiBusy || writing) return;
         panel.hidden = !panel.hidden;
         toggle.setAttribute("aria-expanded",String(!panel.hidden));
@@ -2177,7 +2281,7 @@
       input.maxLength = 300;
       const query = queryField.value.trim(), sample = reviewGuide(row).sample;
       const generic = unlinkedIssue(row) && query === row.topic;
-      input.value = generic ? "" : mask(query === row.topic && sample?.question || query).slice(0,300);
+      input.value = published || generic ? "" : mask(query === row.topic && sample?.question || query).slice(0,300);
       input.placeholder = "พิมพ์คำถามที่อยากลอง";
       hint.id = panel.id + "-hint";
       input.setAttribute("aria-describedby",hint.id);
@@ -2195,7 +2299,7 @@
         if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); attempt(); }
       };
       async function attempt() {
-        if (!current() || panel.hidden || aiBusy || writing) return;
+        if (!current() || panel.hidden || run.disabled || aiBusy || writing) return;
         const question = input.value.trim();
         result.replaceChildren();
         if (question.length < 2 || !/\p{L}/u.test(question)) {
@@ -2204,13 +2308,18 @@
           return;
         }
         const args = {target:doc.id,revision:doc.revision,question};
-        aiBusy = true;
-        controls();
+        run.disabled = true;
+        if (!published) { aiBusy = true; controls(); }
         statusLine(note,"กำลังทดสอบการค้น…");
         try {
           const data = await tool("QUALITY_LIBRARY_TRY",args);
           if (!current() || input.value.trim() !== question) return;
           lookup.showTrial(args,data,result);
+          if (published) {
+            statusLine(note,"ผลนี้ตรวจการค้นคู่มือเท่านั้น ควรอ่านคำตอบใน LINE เทียบกับคู่มืออีกครั้ง");
+            result.focus();
+            return;
+          }
           const next = {
             first:"เปิดคู่มืออ่านเทียบกับสิ่งที่ถาม ถ้าเนื้อหาครบและไม่ต้องแก้ไข จึงปิดงานได้",
             recovered:"พบเมื่อค้นลึกขึ้น ลองใช้คำพูดอีกแบบก่อนพิจารณาเพิ่มคำค้น",
@@ -2233,12 +2342,13 @@
             400:"ลองปรับคำถามให้ชัดและนำข้อมูลส่วนตัวออก",
             401:"กรุณาเข้าสู่ระบบใหม่เพื่อตรวจสิทธิ์",
             403:"กรุณาตรวจสิทธิ์ผู้ดูแลหลักก่อนทดสอบ",
-            409:"ฉบับคู่มือเปลี่ยนหรือยังทดสอบไม่ได้ กด “หาเอกสารประกอบ” เพื่อดูฉบับล่าสุด",
+            409:published ? "คู่มืออาจเปลี่ยนแล้ว กด “ตรวจผลหลังอนุมัติ” อีกครั้งก่อนลองค้น" :
+              "ฉบับคู่มือเปลี่ยนหรือยังทดสอบไม่ได้ กด “หาเอกสารประกอบ” เพื่อดูฉบับล่าสุด",
           }[err?.status];
           statusLine(note,message || toolProblem(err),true);
         } finally {
-          aiBusy = false;
-          controls();
+          run.disabled = false;
+          if (!published) { aiBusy = false; controls(); }
         }
       }
     }
@@ -2544,7 +2654,9 @@
         const label = editable(row) ? (row.status === "draft" ? "ตรวจฉบับร่าง" : "ทบทวน") : "ดูรายละเอียด";
         const reviewFirst = row.status === "open" && (guide.web || ["service","unclear","resolved"].includes(guide.key));
         const searchLabel = guide.web ? "ร่างและตรวจด้วย AI" : "ค้นคู่มือและลองถาม";
-        const shortcut = canPublish && editable(row) ? `<button class="button ${reviewFirst ? "ghost" : "primary"}" type="button" data-assist-index="${index}" aria-label="${searchLabel} ${name}">${searchLabel}</button>` : "";
+        const shortcut = canPublish && row.status === "approved"
+          ? `<button type="button" class="button primary" data-published-index="${index}" aria-label="ตรวจผลหลังอนุมัติ ${name}">ตรวจผลหลังอนุมัติ</button>`
+          : canPublish && editable(row) ? `<button class="button ${reviewFirst ? "ghost" : "primary"}" type="button" data-assist-index="${index}" aria-label="${searchLabel} ${name}">${searchLabel}</button>` : "";
         const retire = unlinkedIssue(row);
         return `<article class="quality-row">
           <div>
@@ -2569,8 +2681,8 @@
       el("qualityPrev").parentElement.hidden = count <= limit;
     }
 
-    async function load(message = "") {
-      if (writing || dialog.open || libraryBusy || perfBusy || audit.busy) return;
+    async function load(message = "", receipt = null) {
+      if (writing || dialog.open || libraryBusy || (perfBusy && !message) || audit.busy) return;
       const current = ++sequence;
       const info = el("qualityNotice");
       const report = el("qualityReport");
@@ -2588,7 +2700,7 @@
             !Number.isSafeInteger(data.count) || data.count < 0) throw Error("invalid report");
         if (offset && offset >= data.count) {
           offset = Math.max(0, Math.floor((data.count - 1) / limit) * limit);
-          return load(message);
+          return load(message,receipt);
         }
         rows = data.items;
         canPublish = data.can_publish === true;
@@ -2600,6 +2712,7 @@
         info.textContent = message;
         info.hidden = !message;
         report.hidden = false;
+        if (receipt && canPublish) void showReceipt(receipt,info,current);
       } catch {
         if (current !== sequence) return;
         analysisAccess(false);
@@ -2608,6 +2721,7 @@
       }
     }
 
+    const uncertain = new WeakSet();
     const modified = () => Boolean(targetDoc && targetDoc.id !== ticket.editor_target) || fields.some((node, i) => node.value !== draft(ticket)[i]);
     function controls() {
       if (!ticket) return;
@@ -2644,7 +2758,7 @@
       reviewDestination(edit,publish);
       const commit = el("qualityCommit");
       commit.className = "button " + (publish ? "primary" : "danger");
-      commit.disabled = busy || !decision || (publish && pendingTarget());
+      commit.disabled = busy || !decision || (publish && (pendingTarget() || uncertain.has(ticket)));
       commit.textContent = publish ? (targetDoc ? "ยืนยันแก้บทความเดิม" : "ยืนยันเผยแพร่หัวข้อใหม่") : "ยืนยันปิดรายการ";
       el("qualityStage").textContent = labels[ticket.status] + (publish ? " · รอยืนยัน" : "");
       el("qualityTitle").textContent = publish ? "ตรวจเนื้อหาก่อนเผยแพร่" :
@@ -2667,6 +2781,18 @@
       problem.hidden = !text;
       if (text) problem.scrollIntoView({ block: "nearest" });
     }
+    function uncertainReceipt() {
+      showProblem("ยังยืนยันผลไม่ได้ คำขออาจบันทึกแล้ว กรุณาตรวจสถานะล่าสุดก่อนอนุมัติอีกครั้ง");
+      el("qualityProblem").append(command("โหลดสถานะล่าสุด", async () => {
+        if (writing || !ticket || !uncertain.has(ticket)) return;
+        dialog.close();
+        resetAssistant();
+        ticket = null;
+        offset = 0;
+        el("qualityStatus").value = "all";
+        await load("ตรวจรายการในทุกสถานะ หากอนุมัติแล้วให้กด “ตรวจผลหลังอนุมัติ” โดยไม่ต้องอนุมัติซ้ำ");
+      }));
+    }
     function changeStage(next) {
       stage = next;
       showProblem("");
@@ -2674,6 +2800,7 @@
       dialog.scrollTop = 0;
       el("qualityScroll").scrollTop = 0;
       if (dialog.open) el("qualityClose").focus({ preventScroll: true });
+      if (next === "approve" && uncertain.has(ticket)) uncertainReceipt();
     }
     function open(row, findEvidence = false) {
       if (!row || dialog.open || writing || libraryBusy || audit.busy || !Object.hasOwn(labels, row.status) ||
@@ -2681,6 +2808,11 @@
       resetAssistant();
       ticket = row;
       compareGeneration++;
+      publicationEpoch++;
+      checkPublished.disabled = false;
+      publication.hidden = true;
+      publicationTrial.replaceChildren();
+      el("qualityPublicationStatus").replaceChildren();
       el("qualityCompareApproved").disabled = false;
       el("qualityCompared").replaceChildren();
       queryField.value = String(row.topic || "").slice(0,160);
@@ -2715,6 +2847,7 @@
       if (aiBusy || writing || !ticket || !editable(ticket) || !dialog.open || stage === "view") return;
       const payload = { id: ticket.id, version: ticket.version };
       let done = "";
+      let receipt = null;
       if (stage === "edit") {
         if (!modified() || pendingTarget()) return;
         for (const field of fields) {
@@ -2728,7 +2861,7 @@
         [payload.topic, payload.content, payload.source_ref] = fields.map((node) => node.value.trim());
         done = "บันทึกฉบับร่างแล้ว ยังไม่ได้เผยแพร่";
       } else if (stage === "approve" && canPublish && !modified() && ticket.status === "draft") {
-        if (pendingTarget()) return;
+        if (pendingTarget() || uncertain.has(ticket)) return;
         payload.action = targetDoc ? "QUALITY_UPDATE_APPROVE" : "QUALITY_APPROVE";
         payload.confirm = targetDoc ? "UPDATE_KNOWLEDGE" : "APPROVE_KNOWLEDGE";
         done = targetDoc ? "บันทึกบทความฉบับใหม่แล้ว" : "เพิ่มหัวข้อใหม่ในคลังความรู้แล้ว";
@@ -2764,9 +2897,12 @@
         if (result.ok !== true || result.id !== ticket.id) throw Error("no confirmation");
         if (stage === "dismiss" && result.status !== "dismissed") throw Error("no confirmation");
         if (stage === "approve") {
-          const id = Number(result.knowledge_id);
-          const manual = Number.isSafeInteger(id) && id > 0 ? " · คู่มือเลขที่ " + id : "";
-          done = "อนุมัติและบันทึกลงคลังคู่มือแล้ว" + manual +
+          if (result.status !== "approved" || result.version !== ticket.version + 1 ||
+              !positiveId(result.knowledge_id) || (targetDoc &&
+                (result.knowledge_id !== targetDoc.id || result.target !== targetDoc.id ||
+                 result.revision !== targetDoc.revision + 1))) throw Error("no confirmation");
+          receipt = {...ticket,status:"approved",version:result.version,knowledge_id:result.knowledge_id,review_case:null};
+          done = "อนุมัติและบันทึกลงคลังคู่มือแล้ว · คู่มือเลขที่ " + result.knowledge_id +
             (targetDoc ? " · " + describeChanges(targetDoc, {topic:ticket.draft_topic,content:ticket.draft_content,source_ref:ticket.source_ref}) : " · เพิ่มหัวข้อใหม่") +
             " ดูย้อนหลังได้ที่งานทบทวน เลือกสถานะ “อนุมัติแล้ว”";
         }
@@ -2775,7 +2911,10 @@
         ticket = null;
         state.loaded.delete("audit");
       } catch (error) {
-        if (stage === "dismiss" && ticket.status === "open" && error.status === 409) {
+        if (stage === "approve" && (!error.status || error.status >= 500)) {
+          uncertain.add(ticket);
+          uncertainReceipt();
+        } else if (stage === "dismiss" && ticket.status === "open" && error.status === 409) {
           showProblem("ยังไม่ปิดงาน อาจมีคำถามเพิ่มหรือแอดมินกำลังตรวจงานนี้ กรุณาปิดหน้าต่างแล้วโหลดใหม่เพื่อดูข้อมูลล่าสุด");
         } else if (error.status === 503) {
           showProblem("ยังยืนยันผลไม่ได้ ระบบไม่พร้อมชั่วคราว เก็บข้อความไว้ก่อน แล้วอัปเดตข้อมูลงานทบทวนเพื่อตรวจสถานะก่อนกดซ้ำ");
@@ -2791,7 +2930,7 @@
         writing = false;
         controls();
       }
-      await load(done);
+      await load(done,receipt);
     }
     el("qualityRefresh").onclick = () => load();
     el("qualityDays").onchange = () => load();
@@ -2806,6 +2945,14 @@
     el("qualityPrev").onclick = () => { offset = Math.max(0, offset - limit); load(); };
     el("qualityNext").onclick = () => { offset += limit; load(); };
     el("qualityItems").onclick = (event) => {
+      const check = event.target.closest("[data-published-index]");
+      if (check && canPublish && !dialog.open) {
+        const row = rows[Number(check.dataset.publishedIndex)];
+        if (row?.status !== "approved") return;
+        open(row);
+        if (dialog.open && ticket === row) checkPublished.click();
+        return;
+      }
       const retire = event.target.closest("[data-retire-index]");
       if (retire) {
         const row = rows[Number(retire.dataset.retireIndex)];

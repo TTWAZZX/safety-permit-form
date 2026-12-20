@@ -2127,3 +2127,27 @@ body:has(#qualityDialog[open], #qualityConfirm[open]) { overflow: hidden; }
   #qualityEmpty > div { flex-basis: 155px; }
   #qualityClosedHistory { width: 100%; }
 }
+#qualityPublication {
+  padding: 14px;
+  margin-bottom: 12px;
+  color: #14453b;
+  background: #eef8f5;
+  border: 1px solid #b5ded3;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+#qualityPublication[data-warning] { background: #fff9ee; color: #71400c; border-color: #eac787; }
+#qualityPublicationStatus p { margin: 4px 0 0; }
+#qualityPublicationStatus .jq-usage {
+  margin: 10px 0;
+  padding: 9px 11px;
+  color: #23483f;
+  background: #ffffffdb;
+  border-radius: 8px;
+  font-size: 0.94em;
+}
+#qualityPublicationTrial .jq-trial-actions { margin-top: 10px; }
+#qualityPublicationTrial .jq-trial { background: white; }
+#qualityPublicationTrial .button { margin-bottom: 0; }
+#qualityNotice .button, #qualityProblem .button { display: block; margin-top: 8px; }
+#qualityNotice .jq-receipt { display: block; margin-top: 6px; font-weight: 700; }

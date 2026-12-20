@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-18c" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-18d" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-18c" defer></script>
+    <script src="system-monitor.js?v=quality-18d" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -369,7 +369,7 @@
                 <button id="qualityRefresh" type="button" class="button ghost">อัปเดตข้อมูล</button>
               </div>
             </header>
-            <p id="qualityNotice" role="status" class="notice" hidden></p>
+            <div id="qualityNotice" role="status" class="notice" hidden></div>
             <div id="qualityReport" hidden>
               <div class="jq-tabs" role="tablist" aria-label="เลือกงานด้านคุณภาพคำตอบ">
                 <button type="button" role="tab" id="qualityTabOverview" data-quality-tab="Overview"
@@ -659,7 +659,12 @@
                   </aside>
                   <div id="qualityChanges" class="jq-changes" hidden></div>
                   <div id="qualityPublished" hidden>
+                    <button type="button" class="button primary" id="qualityVerifyPublished">ตรวจผลหลังอนุมัติ</button>
                     <button type="button" class="button ghost" id="qualityCompareApproved">เทียบกับฉบับก่อนอนุมัติ</button>
+                    <div id="qualityPublication" hidden>
+                      <div role="status" id="qualityPublicationStatus"></div>
+                      <div id="qualityPublicationTrial"></div>
+                    </div>
                     <div id="qualityCompared" role="status" aria-live="polite"></div>
                   </div>
                   <div class="jq-edit-layout">
