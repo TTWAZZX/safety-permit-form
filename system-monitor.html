@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-158b" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-17a" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-158b" defer></script>
+    <script src="system-monitor.js?v=quality-17a" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -446,6 +446,41 @@
                 <p class="quality-caption">เมื่อเปิดงาน ชื่อเรื่องจะถูกบันทึกในคิว ห้ามระบุชื่อพนักงานหรือข้อมูลส่วนตัว</p>
                 <p id="qualityLibraryStatus" role="status"></p>
                 <div id="qualityLibraryResults"></div>
+              </article>
+              <article class="panel jq-panel" id="qualityAudit" hidden>
+                <header class="panel-heading action-heading">
+                  <div>
+                    <p class="eyebrow">LIBRARY</p>
+                    <h3>ตรวจสุขภาพคลังความรู้</h3>
+                    <p class="quality-caption">หาคู่มือที่ขาดคำค้น อาจซ้ำ หรืออาจขัดกัน การเปิดรายงานจะยังไม่เรียก AI หรือเปลี่ยนข้อมูล</p>
+                  </div>
+                  <div class="jq-tools">
+                    <button type="button" class="button ghost" id="qualityAuditExport" hidden>ดาวน์โหลดรายงาน JSON</button>
+                    <button type="button" class="button primary" id="qualityAuditRun">ตรวจคลังทั้งหมด</button>
+                  </div>
+                </header>
+                <p id="qualityAuditStatus" role="status"></p>
+                <div id="qualityAuditOverview" hidden>
+                  <div class="jq-grid" id="qualityAuditMetrics"></div>
+                  <div class="jq-tools">
+                    <input type="search" id="qualityAuditQuery" autocomplete="off" aria-label="กรองชื่อหรือคำค้น" placeholder="กรองชื่อคู่มือ เลขที่ หรือคำค้น" />
+                    <label class="quality-tools">แสดง
+                      <select id="qualityAuditFilter">
+                        <option value="all">ทุกฉบับ</option>
+                        <option value="issues">มีข้อสังเกต</option>
+                        <option value="missing">ขาดคำค้น</option>
+                        <option value="unreferenced">ขาดที่มา</option>
+                        <option value="duplicate">อาจซ้ำ</option>
+                        <option value="conflict">อาจขัดกัน</option>
+                        <option value="related">เกี่ยวข้องกัน</option>
+                        <option value="readonly">ดูได้อย่างเดียว</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p class="quality-caption" role="status" id="qualityAuditCount"></p>
+                  <div id="qualityAuditList"></div>
+                </div>
+                <div id="qualityAuditDetail" hidden></div>
               </article>
               <article class="panel quality-work">
                 <header class="panel-heading action-heading">

@@ -1204,18 +1204,280 @@
     const perf = el("qualityPerfResults"), perfStatus = el("qualityPerfStatus");
     function clearTools(allowed) {
       toolEpoch++;
+      audit.reset(allowed);
       el("qualityLibrary").hidden = el("qualityPerformance").hidden = !allowed;
       lib.replaceChildren();
       perf.replaceChildren();
       libStatus.textContent = perfStatus.textContent = "";
       if (!allowed) searchField.value = "";
     }
+    // One snapshot per audit. Neither opening the tab nor reading a report
+    // calls Gemini. A write always carries the original alias list and revision.
+    function createLibraryAudit() {
+      const panel = el("qualityAudit"), status = el("qualityAuditStatus");
+      const overview = el("qualityAuditOverview"), detail = el("qualityAuditDetail");
+      const list = el("qualityAuditList"), metrics = el("qualityAuditMetrics");
+      const filter = el("qualityAuditFilter"), query = el("qualityAuditQuery");
+      const run = el("qualityAuditRun"), download = el("qualityAuditExport");
+      const kinds = {duplicate:"อาจซ้ำ", conflict:"อาจขัดกัน", related:"เกี่ยวข้องกัน"};
+      const states = {approved:"อนุมัติแล้ว", legacy:"ข้อมูลเดิม", pending:"รอตรวจ", blocked:"ระงับ"};
+      const key = text => String(text).normalize("NFC").replace(/\s+/g,"").toLowerCase();
+      const valid = text => text.length >= 2 && text.length <= 100 && mask(text) === text &&
+        !/[\u0000-\u001f@<>#?]|https?:\/\/|www\.|[0-9๐-๙]{7}|รหัสผ่าน|เบอร์โทร|ชื่อพนักงาน/i.test(text);
+      let busy = false, dirty = false, report = null;
+      function reset(allowed) {
+        panel.hidden = !allowed;
+        overview.hidden = detail.hidden = download.hidden = true;
+        metrics.replaceChildren();
+        list.replaceChildren();
+        detail.replaceChildren();
+        status.textContent = query.value = el("qualityAuditCount").textContent = "";
+        filter.value = "all";
+        report = null;
+        dirty = false;
+      }
+      function discard() {
+        return !dirty || window.confirm("ออกจากหน้านี้และทิ้งคำค้นที่ยังไม่ได้บันทึกหรือไม่");
+      }
+      async function request(name, args, progress, onSuccess, message = status) {
+        if (!canPublish || busy || dialog.open || libraryBusy) return;
+        const epoch = toolEpoch;
+        busy = panel.inert = true;
+        panel.setAttribute("aria-busy","true");
+        statusLine(message, progress);
+        try {
+          const data = await tool(name, args);
+          if (!canPublish || epoch !== toolEpoch) return;
+          if (!data.ok) throw Error();
+          statusLine(message, "");
+          onSuccess(data);
+        } catch (err) {
+          if (!canPublish || epoch !== toolEpoch) return;
+          if (err?.status === 401 || err?.status === 403) {
+            canPublish = false;
+            analysisAccess(false);
+            const info = el("qualityNotice");
+            info.hidden = false;
+            statusLine(info,"ไม่พบสิทธิ์ผู้ดูแลหลัก กรุณารีเฟรชเพื่อตรวจสิทธิ์ใหม่",true);
+            return;
+          }
+          if (err?.status === 409 || (name === "QUALITY_LIBRARY_ALIASES" && ![400,422,429].includes(err?.status))) {
+            // A timeout could mean a committed write. Never retry a stale snapshot.
+            reset(true);
+            statusLine(status, toolProblem(err) + " กรุณาตรวจคลังอีกครั้งก่อนแก้คำค้น", true);
+          } else statusLine(message, toolProblem(err), true);
+        } finally {
+          busy = panel.inert = false;
+          panel.removeAttribute("aria-busy");
+        }
+      }
+      function links(doc) {
+        return report.relations.filter(row => row.left === doc.id || row.right === doc.id);
+      }
+      function title(doc) {
+        return "#" + doc.id + " " + doc.topic + " · ฉบับ " + doc.revision;
+      }
+      function renderList() {
+        if (!report) return;
+        const term = key(query.value), mode = filter.value;
+        const matches = report.articles.filter(doc => {
+          if (term && ![doc.id, doc.topic, ...doc.aliases].some(text => key(text).includes(term))) return false;
+          if (mode === "issues") return doc.issues.length;
+          if (mode === "missing") return doc.has_aliases === false;
+          if (mode === "unreferenced") return doc.has_reference === false;
+          if (mode === "readonly") return doc.eligible !== true;
+          return mode === "all" || links(doc).some(row => row.kind === mode);
+        });
+        el("qualityAuditCount").textContent = "แสดง " + number(matches.length) + " จาก " + number(report.articles.length) + " ฉบับ";
+        list.replaceChildren();
+        for (const doc of matches) {
+          const card = part("div",null,"jq-card");
+          const heading = part("div",null,"jq-title");
+          const button = command("ดูรายละเอียด", () => inspect(doc, button));
+          button.setAttribute("aria-label",mask("ดูรายละเอียด " + title(doc)));
+          heading.append(part("strong",title(doc)), button);
+          card.append(heading, part("small", [states[doc.review_status] || "ตรวจสอบสถานะ",
+            doc.has_aliases && !doc.aliases.length ? "ปกปิดคำค้น" : number(doc.aliases.length) + " คำค้น",
+            number(doc.issues.length) + " ข้อสังเกต",
+            ...new Set(links(doc).map(row => kinds[row.kind])), doc.eligible !== true && "ดูได้อย่างเดียว"
+          ].filter(Boolean).join(" · ")));
+          list.append(card);
+        }
+        list.scrollTop = 0;
+      }
+      function showReport(data) {
+        const s = data.summary;
+        if (!s || !Array.isArray(data.articles) || !Array.isArray(data.relations)) throw Error();
+        report = data;
+        for (const [label,value] of [
+          ["คู่มือทั้งหมด",s.total], ["มีดัชนี",s.indexed], ["อนุมัติแล้ว",s.approved],
+          ["ข้อมูลเดิม",s.legacy], ["รอตรวจ",s.pending], ["ขาดคำค้น",s.no_aliases],
+          ["ขาดที่มา",s.no_reference], ["เนื้อหายาว",s.long], ["คู่ที่ควรเทียบ",s.relations],
+        ]) {
+          const stat = part("div",label,"jq-stat");
+          stat.append(part("strong",number(value)));
+          metrics.append(stat);
+        }
+        renderList();
+        overview.hidden = download.hidden = false;
+      }
+      function inspect(doc, origin) {
+        if (!report || busy || !canPublish) return;
+        dirty = false;
+        overview.hidden = true;
+        detail.hidden = false;
+        const heading = part("h4", title(doc));
+        heading.tabIndex = -1;
+        detail.replaceChildren(command("กลับไปรายการ", () => {
+          if (busy || !discard()) return;
+          dirty = false;
+          detail.hidden = true;
+          detail.replaceChildren();
+          overview.hidden = false;
+          origin.focus();
+        }), heading, part("p", [states[doc.review_status], number(doc.chapters) + " ส่วน",
+          number(doc.characters) + " ตัวอักษร"].join(" · "),"quality-caption"));
+        heading.focus();
+        for (const issue of doc.issues) detail.append(part("p",issue,"jq-bad"));
+        for (const row of links(doc)) {
+          const id = row.left === doc.id ? row.right : row.left;
+          const other = report.articles.find(item => item.id === id);
+          detail.append(part("p",kinds[row.kind] + " · " + (other ? title(other) : "#" + id) +
+            " · " + row.reason,"jq-info"));
+        }
+        if (doc.eligible !== true) {
+          detail.append(part("p","คำค้นเดิม · " + (doc.aliases.join(" · ") || (doc.has_aliases ? "ปกปิดคำค้น" : "ยังไม่มี"))),
+            part("p","ฉบับนี้ดูได้อย่างเดียว โปรดตรวจสถานะและเนื้อหากับเจ้าของเรื่องก่อน","jq-bad"));
+          return;
+        }
+        const target = {target:doc.id, revision:doc.revision};
+        const preview = part("div"), analysis = part("div"), notice = part("p");
+        notice.setAttribute("role","status");
+        const actions = part("div",null,"jq-tools");
+        actions.append(command("ดูข้อความก่อนส่ง AI", () => {
+          request("QUALITY_LIBRARY_PREVIEW", target, "กำลังเปิดคู่มือ…", result => {
+            if (result.target !== doc.id || result.revision !== doc.revision || !Array.isArray(result.chapters)) throw Error("ไม่พบฉบับนี้ โปรดตรวจคลังใหม่");
+            const card = part("details",null,"jq-doc");
+            card.append(part("summary",title(doc)));
+            if (result.partial) card.append(part("p","แสดงเฉพาะส่วนที่คัดกรองแล้ว กรุณาเทียบกับต้นฉบับก่อนตัดสินใจ","jq-bad"));
+            for (const p of result.chapters) card.append(part("strong","ส่วนที่ " + p.chapter + (p.title ? " · " + p.title : "")),part("div",p.text,"jq-copy"));
+            card.append(part("p","ยังไม่ได้ส่งให้ AI การส่งจะเกิดขึ้นเมื่อกดยืนยันการวิเคราะห์","quality-caption"));
+            card.open = true;
+            preview.replaceChildren(card);
+          }, notice);
+        }), command("ให้ AI วิเคราะห์ฉบับนี้", () => {
+          const warning = doc.review_status === "legacy" ? "ข้อมูลเดิมยังไม่อนุมัติ กรุณาตรวจต้นฉบับก่อนส่ง\n" : "";
+          if (!window.confirm(mask(warning + title(doc) +
+            "\nส่งเฉพาะข้อความสำหรับพนักงานที่ผ่านการคัดกรองของฉบับนี้ให้ Gemini วิเคราะห์หรือไม่ อาจมีค่าใช้จ่ายเล็กน้อย ระบบจะยังไม่แก้คำค้นหรือเผยแพร่เนื้อหา"))) return;
+          request("QUALITY_LIBRARY_AI", {...target,confirm:"ANALYZE_KNOWLEDGE"}, "กำลังวิเคราะห์…", result => {
+            if (result.target !== doc.id || result.revision !== doc.revision || !Array.isArray(result.aliases)) throw Error();
+            analysis.replaceChildren(part("strong","ข้อเสนอจาก AI · ตรวจเทียบกับคู่มือก่อนเลือก"),part("p",result.summary,"jq-info"));
+            if (result.partial) analysis.append(part("p","AI อ่านเพียงบางส่วนของคู่มือฉบับนี้","jq-bad"));
+            notes(analysis,result.issues,true);
+            for (const term of result.aliases) offer(term, suggestions);
+            if (!suggestions.childElementCount) analysis.append(part("p","ไม่มีคำค้นใหม่จาก AI"));
+          }, notice);
+        }, "primary"));
+        if (doc.review_status === "legacy") detail.append(part("p","ข้อมูลเดิมยังไม่อนุมัติ โปรดอ่านต้นฉบับก่อนใช้ AI","jq-bad"));
+        detail.append(actions,notice,preview,analysis);
+
+        const inputs = new Map(), original = part("div",null,"jq-aliases");
+        const local = part("div",null,"jq-aliases"), suggestions = part("div",null,"jq-aliases");
+        const manual = part("div",null,"jq-aliases"), tools = part("div",null,"jq-tools");
+        const field = part("input"), note = part("p"), diff = part("div");
+        note.setAttribute("role","status");
+        diff.setAttribute("aria-live","polite");
+        field.setAttribute("aria-label","เพิ่มคำค้นเอง");
+        field.placeholder = "คำเรียกอื่นที่พนักงานใช้";
+        field.maxLength = 100;
+        field.autocomplete = "off";
+        const save = command("บันทึกคำค้น", commit, "primary");
+        function offer(text, container, checked = false) {
+          if (typeof text !== "string" || mask(text) !== text || !key(text)) return false;
+          if (inputs.has(key(text))) return false;
+          const label = part("label"), box = part("input");
+          box.type = "checkbox";
+          box.checked = checked;
+          box.onchange = update;
+          inputs.set(key(text), {box,text});
+          label.append(box,part("span",text));
+          container.append(label);
+          return true;
+        }
+        function update() {
+          const aliases = Array.from(inputs.values()).filter(item => item.box.checked).map(item => item.text);
+          const added = aliases.filter(term => !doc.aliases.includes(term));
+          const removed = doc.aliases.filter(term => !aliases.includes(term));
+          const invalid = aliases.length > 40 || aliases.some(t => !valid(t));
+          dirty = !!(added.length || removed.length);
+          save.disabled = !dirty || invalid;
+          diff.replaceChildren(part("p","หลังบันทึก " + aliases.length + " จากสูงสุด 40 คำ"),
+            part("p","เพิ่ม · " + (added.join(" · ") || "ไม่มี"),"jq-info"),
+            part("p","นำออก · " + (removed.join(" · ") || "ไม่มี"), removed.length ? "jq-bad" : "quality-caption"));
+          if (invalid) diff.append(part("p","เลือกได้ไม่เกิน 40 คำ คำละ 2–100 ตัวอักษร งดลิงก์และข้อมูลส่วนตัว","jq-bad"));
+          return aliases;
+        }
+        function commit() {
+          const aliases = update();
+          if (busy || save.disabled || !canPublish || !detail.contains(save)) return;
+          if (!window.confirm(mask(title(doc) + "\n" + diff.innerText +
+            "\nยืนยันการเปลี่ยนคำค้นที่มีผลกับการค้นหาทันที โดยคงเนื้อหาและสถานะเดิมหรือไม่"))) return;
+          request("QUALITY_LIBRARY_ALIASES", {...target,before:doc.aliases,aliases,confirm:"UPDATE_ALIASES"},
+            "กำลังบันทึกคำค้น…", result => {
+              if (result.target !== doc.id || result.revision !== doc.revision + 1 || !Array.isArray(result.aliases)) throw Error();
+              state.loaded.delete("audit");
+              reset(true);
+              statusLine(status, "บันทึกคำค้น #" + doc.id + " แล้ว · ฉบับ " + result.revision + " · " + mask(result.aliases.join(" · ") || "ไม่มีคำค้น") + " · ตรวจคลังอีกครั้งเพื่อดูผลล่าสุด");
+            }, note);
+        }
+        function add() {
+          const term = field.value.trim().replace(/\s+/g," ");
+          if (!valid(term) || key(term) === key(doc.topic)) return statusLine(note,"ใช้คำค้น 2–100 ตัวอักษรที่ต่างจากชื่อเรื่อง งดลิงก์และข้อมูลส่วนตัว",true);
+          if (!offer(term, manual, true)) return statusLine(note,"มีคำนี้แล้ว โปรดเลือกจากรายการ",true);
+          note.textContent = field.value = "";
+          update();
+          field.focus();
+        }
+        if (!doc.aliases.every(text => offer(text, original, true))) {
+          detail.append(part("p","คำค้นเดิมมีข้อมูลซ้ำหรือถูกปกปิด จึงปิดการแก้ไขเพื่อป้องกันข้อมูลหาย","jq-bad"));
+          return;
+        }
+        if (!doc.aliases.length) original.append(part("span","ยังไม่มีคำค้น"));
+        for (const text of doc.suggestions || []) offer(text, local);
+        field.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); add(); } };
+        tools.append(field,command("เพิ่มคำค้น",add));
+        detail.append(part("strong","คำค้นเดิม · ยกเลิกเครื่องหมายเพื่อนำออก"),original);
+        if (local.childElementCount) detail.append(part("strong","คำแนะนำจากชื่อเรื่องและหัวข้อย่อย"),local);
+        detail.append(suggestions,part("p","เลือกเฉพาะคำที่เจาะจงและตรงกับคู่มือ ห้ามใส่ชื่อพนักงานหรือข้อมูลส่วนตัว","quality-caption"),tools,manual,note,diff,save);
+        update();
+      }
+      filter.onchange = query.oninput = renderList;
+      run.onclick = () => {
+        if (busy || libraryBusy || !canPublish || !discard()) return;
+        reset(true);
+        request("QUALITY_LIBRARY_AUDIT", {}, "กำลังตรวจคลัง…", showReport);
+      };
+      download.onclick = () => {
+        if (!canPublish || !report || busy) return;
+        const {summary,relations,articles} = report;
+        const rows = articles.map(({id,revision,topic,review_status,chapters,characters,has_reference,has_aliases,aliases,issues}) =>
+          ({id,revision,topic,review_status,chapters,characters,has_reference,has_aliases,aliases,issues}));
+        const blob = new Blob([mask(JSON.stringify({summary,relations,articles:rows},null,2))], {type:"application/json"});
+        const link = part("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "johnny-library-audit.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      };
+      return { reset, get busy() { return busy; } };
+    }
+    const audit = createLibraryAudit();
     function lockLibrary(lock) {
       libraryBusy = lock;
       for (const node of [searchField, el("qualityLibraryFind"), el("qualityStart"), ...lib.querySelectorAll("button")]) node.disabled = lock;
     }
     async function libraryTask(run) {
-      if (!canPublish || libraryBusy || dialog.open) return;
+      if (!canPublish || libraryBusy || dialog.open || audit.busy) return;
       const epoch = toolEpoch;
       lockLibrary(true);
       statusLine(libStatus, "กำลังตรวจสอบ…");
@@ -1548,7 +1810,7 @@
     }
 
     async function load(message = "") {
-      if (writing || dialog.open || libraryBusy || perfBusy) return;
+      if (writing || dialog.open || libraryBusy || perfBusy || audit.busy) return;
       const current = ++sequence;
       const info = el("qualityNotice");
       const report = el("qualityReport");
@@ -1642,7 +1904,7 @@
       if (dialog.open) el("qualityClose").focus({ preventScroll: true });
     }
     function open(row, findEvidence = false) {
-      if (!row || dialog.open || writing || libraryBusy || !Object.hasOwn(labels, row.status) ||
+      if (!row || dialog.open || writing || libraryBusy || audit.busy || !Object.hasOwn(labels, row.status) ||
           !Number.isSafeInteger(row.version) || row.version < 1) return;
       resetAssistant();
       ticket = row;

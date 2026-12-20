@@ -1526,3 +1526,11 @@ code {
   .jq-doc { padding: 11px; }
   .jq-title .button { width: 100%; }
 }
+
+#qualityAuditList { max-height: min(58vh,560px); overflow: auto; padding: 0 4px; }
+#qualityAudit .jq-title strong { overflow-wrap: anywhere; }
+#qualityAudit .jq-aliases { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+#qualityAudit .jq-aliases label { display: flex; align-items: center; gap: 8px; padding: 9px 12px; min-height: 42px; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+#qualityAudit .jq-aliases label:has(:checked) { background: var(--mint); border-color: #80bbaa; }
+#qualityAudit .jq-aliases input { width: 18px; height: 18px; flex: none; accent-color: var(--green-900); }
+#qualityAudit h4 { scroll-margin-top: 110px; }
