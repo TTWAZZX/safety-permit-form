@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-15" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-158" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-15" defer></script>
+    <script src="system-monitor.js?v=quality-158" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -413,6 +413,40 @@
                   </table>
                 </div>
               </details>
+              <article class="panel jq-panel" id="qualityPerformance" hidden>
+                <header class="panel-heading action-heading">
+                  <div>
+                    <p class="eyebrow">GEMINI</p>
+                    <h3>ประสิทธิภาพและต้นทุน</h3>
+                    <p class="quality-caption">เปรียบเทียบเวลาตอบ ความเห็นผู้ใช้ และการสลับโมเดลจากรายการที่บันทึกไว้</p>
+                  </div>
+                  <div class="quality-tools">
+                    <label>ช่วงเวลา
+                      <select id="qualityPerfDays"><option value="3">3 วัน</option><option value="7" selected>7 วัน</option><option value="30">30 วัน</option></select>
+                    </label>
+                    <button type="button" class="button ghost" id="qualityMeasure">ดูรายงาน</button>
+                    <button type="button" class="button primary" id="qualityOptimize">ให้ AI แนะนำโมเดล</button>
+                  </div>
+                </header>
+                <p class="quality-caption">การขอคำแนะนำใช้สถิติรวมและอาจมีค่าใช้จ่าย ไม่มีการเปลี่ยนโมเดลอัตโนมัติ</p>
+                <p id="qualityPerfStatus" role="status"></p>
+                <div id="qualityPerfResults"></div>
+              </article>
+              <article class="panel jq-panel" id="qualityLibrary" hidden>
+                <header class="panel-heading">
+                  <p class="eyebrow">KNOWLEDGE</p>
+                  <h3>จัดการคลังความรู้</h3>
+                  <p class="quality-caption">ค้นหาคู่มือเพื่อดูประวัติหรือคืนฉบับก่อนหน้า เปิดงานทบทวนเพื่อเขียนหัวข้อใหม่หรือปรับปรุงบทความเดิมด้วย AI</p>
+                </header>
+                <div class="jq-tools">
+                  <input id="qualityLibraryQuery" type="search" autocomplete="off" maxlength="100" aria-label="ค้นในคลังความรู้" placeholder="ชื่อเรื่องหรือคำค้น เช่น E-Pass" />
+                  <button class="button ghost" type="button" id="qualityLibraryFind">ค้นในคลัง</button>
+                  <button class="button primary" type="button" id="qualityStart">เปิดงานทบทวน</button>
+                </div>
+                <p class="quality-caption">เมื่อเปิดงาน ชื่อเรื่องจะถูกบันทึกในคิว ห้ามระบุชื่อพนักงานหรือข้อมูลส่วนตัว</p>
+                <p id="qualityLibraryStatus" role="status"></p>
+                <div id="qualityLibraryResults"></div>
+              </article>
               <article class="panel quality-work">
                 <header class="panel-heading action-heading">
                   <div>
@@ -448,6 +482,22 @@
                   <p id="qualityAction"></p>
                   <p id="qualityCheck"></p>
                 </aside>
+                <div id="qualityAssistant" hidden>
+                  <div class="jq-tools">
+                    <input type="search" autocomplete="off" id="qualityQuery" aria-label="หาเอกสารประกอบ" maxlength="160" placeholder="คำค้นหรือชื่อคู่มือ" />
+                    <button type="button" class="button ghost" id="qualityFind">หาเอกสารประกอบ</button>
+                  </div>
+                  <p class="quality-caption">เลือกหลักฐานได้สูงสุด 5 ฉบับ ตรวจข้อมูลเดิมก่อนยืนยันให้ AI ใช้ การร่างและตรวจด้วย Gemini อาจมีค่าใช้จ่าย ตรวจข้อเท็จจริงกับเจ้าของเรื่องก่อนเผยแพร่</p>
+                  <div id="qualityDocs"></div>
+                  <div id="qualitySelected"></div>
+                  <div class="jq-tools">
+                    <button type="button" class="button primary" id="qualityGenerate">ให้ AI ร่างคำตอบ</button>
+                    <button type="button" class="button ghost" id="qualityVerify">ตรวจร่างด้วย AI</button>
+                  </div>
+                  <p id="qualityAIStatus" role="status"></p>
+                  <div id="qualityAIResult"></div>
+                </div>
+                <div id="qualityDiff" hidden></div>
                 <div id="qualityFields" class="editor-panel">
                   <label>ชื่อหัวข้อใหม่
                     <input id="qualityTopic" type="text" minlength="3" maxlength="140" required autocomplete="off" />
