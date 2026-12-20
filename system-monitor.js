@@ -1190,10 +1190,12 @@
         part("div", doc.content, "jq-copy"));
       if (doc.review_status==="legacy") card.append(part("p","ข้อมูลเดิมยังไม่อนุมัติ โปรดตรวจสอบต้นฉบับและระบุที่มาก่อนเผยแพร่","jq-bad"));
       if (doc.truncated) card.append(part("p", "แสดงเนื้อหาบางส่วนเท่านั้น", "quality-caption"));
+      if (doc.excerpt_only) card.append(part("p","ตัดคำสั่งท้ายคู่มือออกแล้ว ใช้เนื้อหาเป็นหลักฐานได้โดยไม่แก้ทับเล่มเดิม","quality-caption"));
       return card;
     }
     let libraryBusy = false, aiBusy = false, perfBusy = false, toolEpoch = 0;
     let targetDoc = null, targetStale = false, selection = new Map(), aiPreview = null;
+    let sourceHint = "";
     const lib = el("qualityLibraryResults"), libStatus = el("qualityLibraryStatus");
     const searchField = el("qualityLibraryQuery"), queryField = el("qualityQuery");
     const assistant = el("qualityAssistant"), evidence = el("qualityDocs");
@@ -1293,6 +1295,7 @@
       queryField.value = "";
       for (const key of ["qualitySavedTitle","qualitySavedContent","qualitySavedSource"]) el(key).textContent = "";
       selection.clear();
+      sourceHint = "";
       evidence.replaceChildren();
       el("qualitySelected").replaceChildren();
       difference.replaceChildren();
@@ -1333,6 +1336,9 @@
       for (const node of assistant.querySelectorAll("button,input")) node.disabled = aiBusy || writing;
       el("qualityGenerate").disabled ||= !selection.size || pendingTarget();
       el("qualityVerify").disabled ||= !selection.size || pendingTarget() || fields.some(field=>field.value.trim().length < field.minLength);
+      el("qualitySteps").textContent = pendingTarget() ? "ตรวจต้นฉบับล่าสุดก่อนดำเนินการ" :
+        !selection.size ? sourceHint || "กด “หาเอกสารประกอบ” แล้วเลือกหลักฐานเพื่อเปิดปุ่มร่างคำตอบ" :
+        "เลือกหลักฐานแล้ว " + selection.size + " ฉบับ" + (fields.some(field=>field.value.trim().length < field.minLength) ? " · กรอกชื่อ เนื้อหา และที่มาให้ครบเพื่อเปิดปุ่มตรวจร่าง" : " · พร้อมให้ตรวจร่าง");
       for (const button of evidence.querySelectorAll("[data-select-doc]")) button.disabled ||= selection.has(Number(button.dataset.selectDoc));
     }
     function assistControls(edit,publish) {
@@ -1355,7 +1361,8 @@
     }
     function renderDocuments(data) {
       evidence.replaceChildren();
-      notes(evidence,data.warnings,true);
+      sourceHint = data.documents.some(d=>d.eligible) ? "เปิดชื่อเอกสารด้านล่างแล้วกด “ใช้เป็นหลักฐาน” เพื่อเปิดปุ่มร่างคำตอบ" :
+        "ไม่มีหลักฐานที่ใช้ร่างได้ ลองเปลี่ยนคำค้น หรือกรอกร่างเองเมื่อมีเอกสารยืนยัน";
       for (const doc of data.documents) {
         const card = sourceLine(doc);
         const actions = part("div",null,"jq-tools");
@@ -1365,6 +1372,7 @@
             selection.set(doc.id,doc);
             clearResult();
             controls();
+            el("qualitySteps").scrollIntoView({block:"nearest"});
           });
           select.dataset.selectDoc = String(doc.id);
           actions.append(select);
@@ -1374,6 +1382,7 @@
         card.append(actions);
         evidence.append(card);
       }
+      notes(evidence,data.warnings,true);
     }
     async function askEditor(name) {
       if (!canPublish || !ticket || aiBusy || writing || stage!=="edit") return;
@@ -1396,7 +1405,7 @@
       }
       aiBusy = true;
       clearResult();
-      if (find) evidence.replaceChildren();
+      if (find) { sourceHint = "กำลังหาเอกสารประกอบ…"; evidence.replaceChildren(); }
       statusLine(aiStatus,find ? "กำลังค้นคู่มือ…" : "กำลังเทียบหลักฐานด้วย Gemini…");
       controls();
       try {
@@ -1413,7 +1422,7 @@
             targetDoc = current;
             targetStale = false;
           }
-          statusLine(aiStatus,"พบ " + data.documents.length + " ฉบับ · เปิดชื่อเรื่องเพื่ออ่านและเลือกหลักฐาน");
+          statusLine(aiStatus,data.documents.length ? "พบ " + data.documents.length + " ฉบับ · ใช้เป็นหลักฐานได้ " + data.documents.filter(d=>d.eligible).length + " ฉบับ" : "ไม่พบคู่มือที่ตรงคำค้น บางเอกสารอาจอยู่ระหว่างตรวจสอบหรือมีข้อมูลที่ใช้กับ AI ไม่ได้");
         } else {
           notes(aiResult,data.warnings,true);
           notes(aiResult,data.findings);
@@ -1433,12 +1442,13 @@
           statusLine(aiStatus,"ตรวจทานผลกับเอกสารต้นฉบับก่อนเผยแพร่ ระบบยังไม่ได้บันทึกข้อมูล");
         }
       } catch(err) {
+        if (find) sourceHint = "";
         statusLine(aiStatus,toolProblem(err),true);
       } finally { aiBusy=false; controls(); }
     }
     el("qualityFind").onclick=()=>askEditor("QUALITY_FIND");
     queryField.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();askEditor("QUALITY_FIND");}};
-    queryField.oninput=()=>{clearResult(); evidence.replaceChildren();};
+    queryField.oninput=()=>{sourceHint=""; clearResult(); evidence.replaceChildren(); controls();};
     el("qualityGenerate").onclick=()=>askEditor("QUALITY_GENERATE");
     el("qualityVerify").onclick=()=>askEditor("QUALITY_CHECK");
 
@@ -1516,6 +1526,7 @@
           ? ` · อ้างอิงเอกสาร ${number(row.source_id)} ฉบับ ${number(row.revision)}` : "";
         const name = escapeHtml(mask(row.topic));
         const label = editable(row) ? (row.status === "draft" ? "ตรวจฉบับร่าง" : "ทบทวน") : "ดูรายละเอียด";
+        const shortcut = canPublish && editable(row) ? `<button class="button primary" type="button" data-assist-index="${index}" aria-label="ร่างและตรวจด้วย AI ${name}">ร่างและตรวจด้วย AI</button>` : "";
         return `<article class="quality-row">
           <div>
             <div class="quality-tags">
@@ -1527,6 +1538,7 @@
             <small>พบล่าสุด ${escapeHtml(formatDate(row.last_seen))}${source}</small>
             ${tip ? `<p class="quality-suggestion">${escapeHtml(mask(tip.action))}</p>` : ""}
           </div>
+          ${shortcut}
           <button class="button ghost" type="button" data-review-index="${index}" aria-label="${label} ${name}">${label}</button>
         </article>`;
       }).join("") || '<p class="empty">ยังไม่มีหัวข้อในสถานะนี้</p>';
@@ -1592,6 +1604,9 @@
       el("qualityCommit").hidden = !decision;
       el("qualityClose").textContent = decision ? "ย้อนกลับ" : "ปิด";
       el("qualityClose").disabled = busy;
+      el("qualityExit").disabled = busy;
+      el("qualityExit").textContent = decision ? "ย้อนกลับ" : "ปิด";
+      el("qualityExit").setAttribute("aria-label", decision ? "ย้อนกลับไปแก้ไข" : "ปิดหน้าทบทวน");
       el("qualityDismiss").disabled = busy || dirty || !!ticket.editor_target && !canPublish;
       el("qualitySave").disabled = busy || !dirty || pendingTarget();
       el("qualityReview").disabled = busy || dirty || pendingTarget();
@@ -1626,7 +1641,7 @@
       dialog.scrollTop = 0;
       if (dialog.open) el("qualityClose").focus({ preventScroll: true });
     }
-    function open(row) {
+    function open(row, findEvidence = false) {
       if (!row || dialog.open || writing || libraryBusy || !Object.hasOwn(labels, row.status) ||
           !Number.isSafeInteger(row.version) || row.version < 1) return;
       resetAssistant();
@@ -1644,7 +1659,9 @@
       el("qualitySavedSource").textContent = "แหล่งอ้างอิง · " + values[2];
       changeStage(editable(row) && (canPublish || !row.editor_target) ? "edit" : "view");
       dialog.showModal();
-      if (row.editor_target && canPublish && stage === "edit") void askEditor("QUALITY_FIND");
+      el("qualityExit").focus({preventScroll:true});
+      dialog.scrollTop = 0;
+      if ((row.editor_target || findEvidence) && canPublish && stage === "edit") void askEditor("QUALITY_FIND");
     }
     function close() {
       if (writing || aiBusy || !ticket) return;
@@ -1724,11 +1741,14 @@
     el("qualityPrev").onclick = () => { offset = Math.max(0, offset - limit); load(); };
     el("qualityNext").onclick = () => { offset += limit; load(); };
     el("qualityItems").onclick = (event) => {
+      const assist = event.target.closest("[data-assist-index]");
+      if (assist && canPublish) return open(rows[Number(assist.dataset.assistIndex)],true);
       const button = event.target.closest("[data-review-index]");
       if (button) open(rows[Number(button.dataset.reviewIndex)]);
     };
     dialog.oncancel = (event) => { event.preventDefault(); close(); };
     el("qualityClose").onclick = close;
+    el("qualityExit").onclick = close;
     el("qualityFields").oninput = () => { clearResult(); controls(); };
     el("qualitySave").onclick = submit;
     el("qualityCommit").onclick = submit;

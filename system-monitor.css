@@ -1505,6 +1505,15 @@ code {
 .jq-model-list dd { text-align: right; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .jq-model-list dt { color: var(--muted); }
 #qualityAssistant { margin: 18px 0; padding: 14px; border-radius: 15px; background: #eff7f3; }
+#qualityAssistant h3, #qualityStage { margin: 0; }
+#qualityDialog { overflow-y: auto; }
+#qualityDialog .jq-ai-actions { margin: 10px 0 14px; }
+#qualityDialog .jq-ai-actions .button { flex: 1 1 124px; width: auto; padding: 10px 7px; }
+#qualityDialog .jq-ai-actions .button:disabled { cursor: not-allowed; border-color: #a3c3b8; background: #e1eee9; color: #415f55; opacity: 1; }
+#qualityAIStatus { font-size: .9rem; }
+#qualityContext { overflow-wrap: anywhere; }
+#qualityAssistant #qualitySteps { color: #244e44; }
+#qualityExit { min-height: 40px; }
 #qualitySelected { margin: 10px 0; }
 #qualityDocs, #qualityLibraryResults { max-height: min(52vh,490px); overflow: auto; padding-right: 5px; }
 #qualityDialog:has(#qualityAssistant:not([hidden])), #qualityDialog:has(#qualityDiff:not([hidden])) { width: min(880px, calc(100% - 24px)); }

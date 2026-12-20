@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-158" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-158b" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-158" defer></script>
+    <script src="system-monitor.js?v=quality-158b" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -473,16 +473,20 @@
             </div>
             <dialog id="qualityDialog" class="confirm-dialog" aria-labelledby="qualityTitle">
               <div class="quality-dialog-body">
-                <p class="eyebrow" id="qualityStage"></p>
+                <div class="jq-title"><p class="eyebrow" id="qualityStage"></p>
+                  <button class="button ghost" type="button" id="qualityExit" aria-label="ปิดหน้าทบทวน" autofocus>ปิด</button>
+                </div>
                 <h2 id="qualityTitle"></h2>
                 <p id="qualityContext"></p>
-                <aside id="qualityAdvice" aria-label="ข้อเสนอแนะสำหรับผู้ดูแล" hidden>
-                  <strong>แนวทางทบทวน</strong>
-                  <p id="qualityWhy"></p>
-                  <p id="qualityAction"></p>
-                  <p id="qualityCheck"></p>
-                </aside>
                 <div id="qualityAssistant" hidden>
+                  <h3>ผู้ช่วย AI</h3>
+                  <p class="quality-caption" id="qualitySteps"></p>
+                  <div class="jq-tools jq-ai-actions">
+                    <button type="button" class="button primary" id="qualityGenerate" aria-describedby="qualitySteps">ให้ AI ร่างคำตอบ</button>
+                    <button type="button" class="button ghost" id="qualityVerify" aria-describedby="qualitySteps">ตรวจร่างด้วย AI</button>
+                  </div>
+                  <p id="qualityAIStatus" role="status"></p>
+                  <div id="qualityAIResult"></div>
                   <div class="jq-tools">
                     <input type="search" autocomplete="off" id="qualityQuery" aria-label="หาเอกสารประกอบ" maxlength="160" placeholder="คำค้นหรือชื่อคู่มือ" />
                     <button type="button" class="button ghost" id="qualityFind">หาเอกสารประกอบ</button>
@@ -490,13 +494,13 @@
                   <p class="quality-caption">เลือกหลักฐานได้สูงสุด 5 ฉบับ ตรวจข้อมูลเดิมก่อนยืนยันให้ AI ใช้ การร่างและตรวจด้วย Gemini อาจมีค่าใช้จ่าย ตรวจข้อเท็จจริงกับเจ้าของเรื่องก่อนเผยแพร่</p>
                   <div id="qualityDocs"></div>
                   <div id="qualitySelected"></div>
-                  <div class="jq-tools">
-                    <button type="button" class="button primary" id="qualityGenerate">ให้ AI ร่างคำตอบ</button>
-                    <button type="button" class="button ghost" id="qualityVerify">ตรวจร่างด้วย AI</button>
-                  </div>
-                  <p id="qualityAIStatus" role="status"></p>
-                  <div id="qualityAIResult"></div>
                 </div>
+                <aside id="qualityAdvice" aria-label="ข้อเสนอแนะสำหรับผู้ดูแล" hidden>
+                  <strong>แนวทางทบทวน</strong>
+                  <p id="qualityWhy"></p>
+                  <p id="qualityAction"></p>
+                  <p id="qualityCheck"></p>
+                </aside>
                 <div id="qualityDiff" hidden></div>
                 <div id="qualityFields" class="editor-panel">
                   <label>ชื่อหัวข้อใหม่
