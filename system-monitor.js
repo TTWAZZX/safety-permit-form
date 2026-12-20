@@ -1205,6 +1205,7 @@
     function clearTools(allowed) {
       toolEpoch++;
       audit.reset(allowed);
+      lookup.reset(allowed);
       el("qualityLibrary").hidden = el("qualityPerformance").hidden = !allowed;
       lib.replaceChildren();
       perf.replaceChildren();
@@ -1239,11 +1240,11 @@
       function discard() {
         return !dirty || window.confirm("ออกจากหน้านี้และทิ้งคำค้นที่ยังไม่ได้บันทึกหรือไม่");
       }
-      async function request(name, args, progress, onSuccess, message = status) {
+      async function request(name, args, progress, onSuccess, message = status, owner = panel) {
         if (!canPublish || busy || dialog.open || libraryBusy) return;
         const epoch = toolEpoch;
-        busy = panel.inert = true;
-        panel.setAttribute("aria-busy","true");
+        busy = owner.inert = true;
+        owner.setAttribute("aria-busy","true");
         statusLine(message, progress);
         try {
           const data = await tool(name, args);
@@ -1261,14 +1262,15 @@
             statusLine(info,"ไม่พบสิทธิ์ผู้ดูแลหลัก กรุณารีเฟรชเพื่อตรวจสิทธิ์ใหม่",true);
             return;
           }
+          if (err?.status === 409 && owner !== panel) return lookup.stale();
           if (err?.status === 409 || (name === "QUALITY_LIBRARY_ALIASES" && ![400,422,429].includes(err?.status))) {
             // A timeout could mean a committed write. Never retry a stale snapshot.
             reset(true);
             statusLine(status, toolProblem(err) + " กรุณาตรวจคลังอีกครั้งก่อนแก้คำค้น", true);
           } else statusLine(message, toolProblem(err), true);
         } finally {
-          busy = panel.inert = false;
-          panel.removeAttribute("aria-busy");
+          busy = owner.inert = false;
+          owner.removeAttribute("aria-busy");
         }
       }
       function links(doc) {
@@ -1281,6 +1283,7 @@
         if (!report) return;
         const term = key(query.value), mode = filter.value;
         const matches = report.articles.filter(doc => {
+          if (/^#\d+$/.test(term)) return "#" + doc.id === term;
           if (term && ![doc.id, doc.topic, ...doc.aliases].some(text => key(text).includes(term))) return false;
           if (mode === "issues") return doc.issues.length;
           if (mode === "missing") return doc.has_aliases === false;
@@ -1427,6 +1430,7 @@
               if (result.target !== doc.id || result.revision !== doc.revision + 1 || !Array.isArray(result.aliases)) throw Error();
               state.loaded.delete("audit");
               reset(true);
+              lookup.reset(true);
               statusLine(status, "บันทึกคำค้น #" + doc.id + " แล้ว · ฉบับ " + result.revision + " · " + mask(result.aliases.join(" · ") || "ไม่มีคำค้น") + " · ตรวจคลังอีกครั้งเพื่อดูผลล่าสุด");
             }, note);
         }
@@ -1469,9 +1473,190 @@
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       };
-      return { reset, get busy() { return busy; } };
+      async function find(doc) {
+        if (busy || libraryBusy || dialog.open || !canPublish || !discard()) return;
+        reset(true);
+        query.value = "#" + doc.id;
+        panel.scrollIntoView({block:"center"});
+        await request("QUALITY_LIBRARY_AUDIT", {}, "กำลังตรวจคลัง…", showReport);
+        if (canPublish && report) {
+          query.focus();
+          if (!report.articles.some(item => item.id === doc.id && item.revision === doc.revision)) lookup.stale();
+        }
+      }
+      return { reset, request, find, get busy() { return busy; } };
     }
     const audit = createLibraryAudit();
+    // Lookup shares the audit's request lock, permission checks and epoch.
+    // Keep simulated probes distinct from LINE events for an exact revision.
+    function createLibraryLookup() {
+      const panel = el("qualityLookup"), status = el("qualityLookupStatus"), days = el("qualityLookupDays"); if (!panel) return { reset(){}, stale(){} };
+      const overview = el("qualityLookupOverview"), metrics = el("qualityLookupMetrics"), traffic = el("qualityLookupTraffic");
+      const query = el("qualityLookupQuery"), filter = el("qualityLookupFilter"), sort = el("qualityLookupSort");
+      const list = el("qualityLookupList"), scope = el("qualityLookupCount"), detail = el("qualityLookupDetail");
+      const heading = el("qualityLookupTitle"), facts = el("qualityLookupFacts"), question = el("qualityLookupQuestion");
+      const submit = el("qualityLookupTry"), result = el("qualityLookupResult"), note = el("qualityLookupTryStatus");
+      const labels = {
+        first:"พบเป็นอันดับแรก", shortlist:"พบในตัวเลือก", recovered:"พบเมื่ออ่านข้ามบท",
+        miss:"ค้นไม่พบ", conflict:"ข้อมูลขัดกัน", ambiguous:"กำกวม",
+      };
+      const count = n => Number.isSafeInteger(n) && n >= 0;
+      const key = value => String(value).normalize("NFC").replace(/\s+/g,"").toLowerCase();
+      const sum = (rows, read) => rows.reduce((total,row) => total + read(row),0);
+      const chatIssues = ({traffic:t}) => t ? t.miss + t.conflict + t.unhelpful + t.unavailable : 0;
+      const unclear = ({checks:c}) => c.ambiguous + c.conflict;
+      const priority = doc => chatIssues(doc) || doc.checks.conflict ? 2 :
+        !doc.checks.tested || doc.gaps || doc.checks.miss || doc.checks.ambiguous || doc.issues.length ? 1 : 0;
+      const title = doc => "#" + doc.id + " " + doc.topic + " · ฉบับ " + doc.revision;
+      let report = null, active = null, origin = null;
+      function clearQuestion() {
+        submit.disabled = question.value.trim().length < 2;
+        result.replaceChildren();
+        note.textContent = "";
+      }
+      function close() {
+        detail.hidden = true;
+        active = null;
+        question.value = heading.textContent = "";
+        facts.replaceChildren();
+        clearQuestion();
+      }
+      function reset(allowed) {
+        close();
+        report = origin = null;
+        panel.hidden = !allowed;
+        overview.hidden = true;
+        metrics.replaceChildren();
+        list.replaceChildren();
+        status.textContent = scope.textContent = traffic.textContent = query.value = "";
+        filter.value = "all";
+        sort.value = "priority";
+      }
+      function stale() {
+        reset(true);
+        statusLine(status,"ฉบับคู่มือเปลี่ยนแล้ว กรุณาทดสอบทั้งคลังอีกครั้ง",true);
+      }
+      function open(doc,button) {
+        if (!report || audit.busy || !canPublish) return;
+        origin = button;
+        active = doc;
+        overview.hidden = true;
+        detail.hidden = false;
+        heading.textContent = mask(title(doc));
+        const t = doc.traffic, c = doc.checks;
+        facts.replaceChildren(part("p",number(doc.chapters) + " ส่วน · มี " + number(doc.buttons) +
+          " ส่วนที่ใช้ทำปุ่มถามต่อได้ · รายการอาจไม่ครบ " + number(doc.gaps) + " แห่ง","quality-caption"),
+          part("strong","ผลจำลอง " + number(c.tested) + " ครั้ง"),
+          part("p",Object.keys(labels).map(k => labels[k] + " " + number(c[k])).join(" · ")),
+          part("strong","แชทจริงย้อนหลัง " + report.days + " วัน · เฉพาะเหตุการณ์ที่ระบุคู่มือและฉบับนี้ได้"),
+          part("p",t ? "ทั้งหมด " + number(t.events) + " · ตอบได้ " + number(t.answered) +
+            " · หาไม่พบ " + number(t.miss) + " · ขัดกัน " + number(t.conflict) + " · ถามกลับ " + number(t.clarify) +
+            " · ระบบไม่พร้อม " + number(t.unavailable) + " · ช่วยได้ " + number(t.helpful) + " · ไม่ช่วย " + number(t.unhelpful)
+            : report.signals.available ? "ไม่มีเหตุการณ์ที่เชื่อมกับฉบับนี้" : "ยังอ่านสถิติแชทไม่ได้"));
+        for (const issue of doc.issues) facts.append(part("p",issue,"jq-bad"));
+        if (t?.unavailable) facts.append(part("p","ตรวจสถานะระบบก่อนแก้คู่มือ","jq-info"));
+        heading.focus();
+      }
+      function draw() {
+        if (!report) return;
+        const term = key(query.value), mode = filter.value;
+        const rows = report.articles.filter(doc => {
+          if (term && !key("#" + doc.id + " " + doc.topic).includes(term)) return false;
+          if (mode === "review") return priority(doc);
+          if (mode === "miss") return doc.checks.miss;
+          if (mode === "unclear") return unclear(doc);
+          if (mode === "gaps") return doc.gaps;
+          if (mode === "untested") return !doc.checks.tested;
+          if (mode === "chat") return chatIssues(doc);
+          return true;
+        });
+        const order = sort.value, events = doc => doc.traffic?.events || 0;
+        rows.sort((a,b) => (order === "topic" ? a.topic.localeCompare(b.topic,"th") :
+          order === "traffic" ? events(b) - events(a) : order === "miss" ? b.checks.miss - a.checks.miss :
+          priority(b) - priority(a) || chatIssues(b) - chatIssues(a) || b.checks.miss - a.checks.miss) || a.id - b.id);
+        scope.textContent = rows.length ? "แสดง " + number(rows.length) + " จาก " + number(report.articles.length) + " ฉบับ" :
+          "ไม่พบฉบับที่ตรงกับตัวกรอง";
+        list.replaceChildren();
+        for (const doc of rows) {
+          const rank = priority(doc), c = doc.checks;
+          const card = part("div",null,"jq-card"), body = part("div"), tags = part("div",null,"quality-tags");
+          tags.append(part("span",["ตรวจแล้ว","ควรทบทวน","ตรวจเป็นอันดับแรก"][rank],["badge","badge warning","badge danger"][rank]),
+            part("small",doc.review_status === "approved" ? "อนุมัติแล้ว" : doc.review_status === "legacy" ? "ข้อมูลเดิม" : "ตรวจสอบสถานะ"));
+          body.append(tags,part("strong",title(doc)),part("small","จำลอง " + number(c.tested) + " ครั้ง · อันดับแรก " +
+            number(c.first) + " · ไม่พบ " + number(c.miss) + " · กำกวมหรือขัดกัน " + number(unclear(doc)) +
+            " · รายการอาจไม่ครบ " + number(doc.gaps)),
+            part("small",doc.traffic ? "แชท " + number(doc.traffic.events) + " เหตุการณ์ · ควรทบทวน " + number(chatIssues(doc)) :
+              report.signals.available ? "ไม่มีเหตุการณ์ที่เชื่อมกับฉบับนี้" : "ยังอ่านสถิติแชทไม่ได้"));
+          const button = command("ลองถาม",() => open(doc,button));
+          button.setAttribute("aria-label",mask("ลองถาม " + title(doc)));
+          card.append(body, button);
+          list.append(card);
+        }
+        list.scrollTop = 0;
+      }
+      function show(data) {
+        const rows = data.articles, s = data.signals;
+        if (data.days !== Number(days.value) || !count(data.total) || !count(data.skipped) || !Array.isArray(rows) ||
+            rows.length + data.skipped !== data.total || typeof s?.available !== "boolean" || !count(s.total) ||
+            !count(s.unmatched) || s.unmatched > s.total || !count(s.outages) || s.outages > s.total || !rows.every(doc => doc && count(doc.id) && count(doc.revision) &&
+              typeof doc.topic === "string" && count(doc.chapters) && count(doc.buttons) && count(doc.gaps) &&
+              Array.isArray(doc.issues) && count(doc.checks?.tested) && Object.keys(labels).every(k => count(doc.checks[k])) &&
+              (doc.traffic === null || s.available && ["events","answered","miss","conflict","clarify","unavailable","helpful","unhelpful"]
+                .every(k => count(doc.traffic?.[k]))))) throw Error();
+        report = data;
+        const total = k => sum(rows,doc => doc.checks[k]);
+        const stat = (name,value,hint) => {
+          const cell = part("div",name,"jq-stat");
+          cell.append(part("strong",number(value)),part("small",hint));
+          metrics.append(cell);
+        };
+        const tested = rows.filter(doc => doc.checks.tested).length;
+        stat("คู่มือที่จำลองได้",tested,"จาก " + number(data.total) + " ฉบับ · ข้าม " + number(data.skipped) + " · ยังไม่ได้จำลอง " + number(rows.length - tested));
+        stat("คำถามจำลอง",total("tested"),"พบอันดับแรก " + number(total("first")) + " · ในตัวเลือก " + number(total("shortlist")) + " · อ่านข้ามบท " + number(total("recovered")));
+        stat("จำลองแล้วไม่พบ",total("miss"),"กำกวม " + number(total("ambiguous")) + " · ขัดกัน " + number(total("conflict")));
+        stat("ฉบับที่ควรทบทวน",rows.filter(priority).length,"รวมฉบับที่รายการอาจไม่ครบ " + number(rows.filter(doc => doc.gaps).length) + " ฉบับ");
+        traffic.className = !s.available || s.unmatched || s.outages ? "jq-bad" : "quality-caption";
+        traffic.textContent = s.available ? "แชทภายใน " + data.days + " วัน · " + number(s.total) +
+          " เหตุการณ์ · ระบบไม่พร้อม " + number(s.outages) + " ครั้งจากทุกเหตุการณ์ · ระบุคู่มือและฉบับได้ " + number(s.total - s.unmatched) + " · เชื่อมกับฉบับไม่ได้ " + number(s.unmatched) +
+          " เหตุการณ์" + (s.unmatched ? " แม้บางฉบับเป็นศูนย์ ก็อาจมีปัญหาในกลุ่มที่เชื่อมไม่ได้" : "") + " · คะแนนสะท้อนความเห็นของผู้ประเมินเท่านั้น" :
+          "ยังอ่านสถิติแชทไม่ได้ จึงแสดงเฉพาะผลจำลองการค้น";
+        draw();
+        overview.hidden = false;
+        statusLine(status,"จำลองการค้นได้ " + number(tested) + " จาก " + number(data.total) + " ฉบับ · เปิดแต่ละเล่มเพื่อตรวจข้อสังเกตและลองถามเอง");
+      }
+      function run() {
+        if (!canPublish || audit.busy || libraryBusy || dialog.open) return;
+        reset(true);
+        audit.request("QUALITY_LIBRARY_CHECK",{days:Number(days.value)},"กำลังทดสอบการค้นคู่มือ…",show,status,panel);
+      }
+      function attempt() {
+        if (!active || submit.disabled || audit.busy || !canPublish) return;
+        const args = {target:active.id,revision:active.revision,question:question.value.trim()};
+        clearQuestion();
+        audit.request("QUALITY_LIBRARY_TRY",args,"กำลังทดสอบคำถาม…",data => {
+          if (data.target !== args.target || data.revision !== args.revision || !Object.hasOwn(labels,data.status) ||
+              !(data.position === null || count(data.position)) || !Array.isArray(data.steps) || !Array.isArray(data.suggestions)) throw Error();
+          const found = ["first","shortlist","recovered"].includes(data.status);
+          result.append(part("p", labels[data.status] + (data.position === null ? "" : " · อันดับ " + number(data.position)), found ? "jq-info" : "jq-bad"));
+          for (const [label,values] of [["ลำดับการค้น",data.steps],["สิ่งที่ควรลองต่อ",data.suggestions]]) {
+            if (!values.length) continue;
+            const items = part("ul");
+            for (const value of values) items.append(part("li",value));
+            result.append(part("strong",label),items);
+          }
+        },note,panel);
+      }
+      days.onchange = () => reset(canPublish);
+      filter.onchange = sort.onchange = query.oninput = draw;
+      question.oninput = clearQuestion;
+      question.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); attempt(); } };
+      submit.onclick = attempt;
+      el("qualityLookupRun").onclick = run;
+      el("qualityLookupBack").onclick = () => { close(); overview.hidden = false; origin?.focus(); };
+      el("qualityLookupAudit").onclick = () => { if (active) audit.find(active); };
+      return {reset, stale};
+    }
+    const lookup = createLibraryLookup();
     function lockLibrary(lock) {
       libraryBusy = lock;
       for (const node of [searchField, el("qualityLibraryFind"), el("qualityStart"), ...lib.querySelectorAll("button")]) node.disabled = lock;

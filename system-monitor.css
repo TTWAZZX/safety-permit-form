@@ -1534,3 +1534,22 @@ code {
 #qualityAudit .jq-aliases label:has(:checked) { background: var(--mint); border-color: #80bbaa; }
 #qualityAudit .jq-aliases input { width: 18px; height: 18px; flex: none; accent-color: var(--green-900); }
 #qualityAudit h4 { scroll-margin-top: 110px; }
+
+#qualityLookup .action-heading { flex-wrap: wrap; gap: 12px; }
+#qualityLookup .action-heading > div:first-child { flex: 1 1 380px; min-width: 0; }
+#qualityLookup .jq-tools { max-width: 100%; }
+#qualityLookup .jq-stat { border-top: 3px solid #80bbaa; }
+#qualityLookup .jq-stat small { display: block; margin-top: 4px; }
+#qualityLookupList { max-height: min(62vh,600px); overflow: auto; padding: 0 4px; }
+#qualityLookupList .jq-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; align-items: center; }
+#qualityLookupList .quality-tags { margin-bottom: 6px; }
+#qualityLookupList small { display: block; line-height: 1.65; color: var(--muted); }
+#qualityLookup h4, #qualityLookupQuery { scroll-margin-top: 115px; }
+#qualityLookup h4 { font-size: 1.04rem; }
+#qualityLookupResult ul { margin: 8px 0; padding-left: 1.35em; line-height: 1.65; }
+@media (max-width: 550px) {
+  #qualityLookup .quality-tools select { flex: 1 1 100px; }
+  #qualityLookupList .jq-card { grid-template-columns: minmax(0,1fr); }
+  #qualityLookup .button { width: 100%; }
+  #qualityLookupQuestion { font-size: 16px; }
+}

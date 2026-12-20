@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-17a" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-17b" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-17a" defer></script>
+    <script src="system-monitor.js?v=quality-17b" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -481,6 +481,71 @@
                   <div id="qualityAuditList"></div>
                 </div>
                 <div id="qualityAuditDetail" hidden></div>
+              </article>
+              <article class="panel jq-panel" id="qualityLookup" hidden>
+                <header class="panel-heading action-heading">
+                  <div>
+                    <p class="eyebrow">RETRIEVAL</p>
+                    <h3>ทดสอบการค้นคู่มือ</h3>
+                    <p class="quality-caption" id="qualityLookupHint">จำลองการค้นจากชื่อเรื่อง คำค้น และหัวข้อย่อยในคลังปัจจุบัน เพื่อดูว่าพบฉบับที่ต้องการหรือไม่ ผลนี้ไม่ได้วัดความถูกต้องของคำตอบ AI</p>
+                  </div>
+                  <div class="jq-tools">
+                    <label class="quality-tools">สถิติแชทย้อนหลัง
+                      <select id="qualityLookupDays">
+                        <option value="3">3 วัน</option>
+                        <option value="7" selected>7 วัน</option>
+                        <option value="30">30 วัน</option>
+                      </select>
+                    </label>
+                    <button type="button" class="button primary" id="qualityLookupRun" aria-describedby="qualityLookupHint">ทดสอบทั้งคลัง</button>
+                  </div>
+                </header>
+                <p class="quality-caption">ทดสอบได้โดยไม่แก้คู่มือ ไม่เรียก Gemini และไม่ส่งข้อความเข้า LINE</p>
+                <p id="qualityLookupStatus" role="status"></p>
+                <div id="qualityLookupOverview" hidden>
+                  <div class="jq-grid" id="qualityLookupMetrics"></div>
+                  <p class="quality-caption" id="qualityLookupTraffic"></p>
+                  <div class="jq-tools">
+                    <input type="search" id="qualityLookupQuery" autocomplete="off" aria-label="กรองคู่มือที่ทดสอบ" placeholder="ค้นชื่อหรือเลขที่คู่มือ" />
+                    <label class="quality-tools">แสดง
+                      <select id="qualityLookupFilter">
+                        <option value="all">ทุกฉบับในรายงาน</option>
+                        <option value="review">ควรทบทวน</option>
+                        <option value="miss">ค้นไม่พบ</option>
+                        <option value="unclear">กำกวมหรือขัดกัน</option>
+                        <option value="gaps">รายการอาจไม่ครบ</option>
+                        <option value="untested">ยังไม่ได้จำลอง</option>
+                        <option value="chat">แชทที่ควรทบทวน</option>
+                      </select>
+                    </label>
+                    <label class="quality-tools">เรียงตาม
+                      <select id="qualityLookupSort">
+                        <option value="priority">ความสำคัญ</option>
+                        <option value="miss">ค้นไม่พบมากสุด</option>
+                        <option value="traffic">แชทมากสุด</option>
+                        <option value="topic">ชื่อคู่มือ</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p class="quality-caption" role="status" id="qualityLookupCount"></p>
+                  <div id="qualityLookupList"></div>
+                </div>
+                <div id="qualityLookupDetail" hidden>
+                  <button type="button" class="button ghost" id="qualityLookupBack">กลับไปผลทดสอบ</button>
+                  <h4 id="qualityLookupTitle" tabindex="-1"></h4>
+                  <div id="qualityLookupFacts"></div>
+                  <div class="jq-card">
+                    <label for="qualityLookupQuestion"><strong>ลองถามเหมือนพนักงาน</strong></label>
+                    <p id="qualityLookupPrivacy" class="quality-caption">ใช้คำถามสมมติ 2–300 ตัวอักษร งดข้อมูลส่วนตัวและรหัสจริง ระบบไม่บันทึกคำถามทดสอบ</p>
+                    <div class="jq-tools">
+                      <input id="qualityLookupQuestion" type="text" maxlength="300" autocomplete="off" spellcheck="false" aria-describedby="qualityLookupPrivacy" placeholder="พิมพ์คำถามที่คาดว่าจะพบคู่มือนี้" />
+                      <button type="button" class="button primary" id="qualityLookupTry" disabled>ทดสอบคำถาม</button>
+                    </div>
+                    <p id="qualityLookupTryStatus" role="status"></p>
+                    <div id="qualityLookupResult" aria-live="polite" aria-atomic="true"></div>
+                  </div>
+                  <button type="button" class="button ghost" id="qualityLookupAudit">ดูคำค้นในรายงานสุขภาพคลัง</button>
+                </div>
               </article>
               <article class="panel quality-work">
                 <header class="panel-heading action-heading">
