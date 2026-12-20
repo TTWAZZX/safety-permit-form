@@ -1060,7 +1060,7 @@
         const text = part("span");
         text.append(part("strong", row.topic), part("small", row.intent));
         const urgent = recommendation(row)?.priority === "high";
-        const status = row.status === "open" && row.intent !== "แอดมินขอทบทวน" ? reasons[row.reason] : labels[row.status];
+        const status = row.status === "open" ? reviewGuide(row).label : labels[row.status];
         button.append(text, part("span", status || "รอตรวจ", urgent ? "badge danger" : "badge"), part("span", "›"));
         box.append(button);
       }
@@ -1073,6 +1073,71 @@
       const tip = row.recommendation;
       return editable(row) && tip && typeof tip.priority === "string" && Object.hasOwn(priorities, tip.priority) &&
         [tip.why, tip.action, tip.check].every(safeNote) ? tip : null;
+    }
+    const caseGuides = {
+      resolved: ["น่าจะมีคำตอบแล้ว", "ลองค้นหาอีกครั้ง ถ้าคู่มือตอบครบแล้ว ปิดงานได้โดยไม่ต้องแก้คู่มือ"],
+      keywords: ["คำค้นอาจไม่ตรง", "ลองค้นด้วยคำที่พนักงานใช้ ถ้าเนื้อหาครบอยู่แล้ว ให้ตรวจคำค้นของเล่มที่เกี่ยวข้อง"],
+      incomplete: ["คำตอบอาจไม่ครบ", "เทียบคำตอบกับคู่มือ เติมเฉพาะส่วนที่ขาดเมื่อยืนยันกับเจ้าของเรื่องแล้ว"],
+      conflict: ["ข้อมูลอาจขัดกัน", "เทียบฉบับและวันที่มีผล ให้เจ้าของเรื่องยืนยันก่อนแก้คู่มือ"],
+      missing: ["ยังไม่พบคำตอบ", "ลองค้นด้วยชื่ออื่น ถ้ายังไม่มีข้อมูล ให้ขอเอกสารยืนยันก่อนเพิ่มหัวข้อ"],
+      unclear: ["ข้อมูลไม่พอ", "รอตัวอย่างที่ระบุเรื่องชัดเจนก่อนเลือกคู่มือ"],
+      service: ["ระบบไม่พร้อม", "ลองค้นหาอีกครั้งเมื่อระบบพร้อม ยังไม่ต้องแก้คู่มือ"],
+    };
+    function reviewGuide(row) {
+      if (row.intent === "แอดมินขอทบทวน") {
+        return {label:"แอดมินเปิดเอง", action:"เลือกคู่มือเฉพาะเรื่องที่ตั้งใจแก้ หรือเขียนหัวข้อใหม่", manual:true};
+      }
+      if (typeof row.topic === "string" && row.topic.startsWith("เว็บ · ")) {
+        return {label:"ตรวจข้อมูลจากเว็บ", action:"เทียบคำตอบกับแหล่งต้นทางและวันที่ อย่าเก็บข้อมูลที่เปลี่ยนบ่อยเป็นคำตอบตายตัว", web:true};
+      }
+      const sample = row.review_case;
+      const valid = typeof sample?.diagnosis === "string" && Object.hasOwn(caseGuides, sample.diagnosis);
+      const partial = typeof row.intent === "string" && row.intent.startsWith("ตรวจข้อมูลที่ยังตอบไม่ครบ");
+      const key = row.intent === "ตรวจระบบระหว่างตอบ" && row.reason === "miss" ? "service"
+        : valid ? sample.diagnosis : row.reason === "conflict" ? "conflict" : partial ? "incomplete" : "unclear";
+      const [label, next] = caseGuides[key];
+      let action = valid ? recommendation(row)?.action || next : next;
+      if (key === "unclear") {
+        if (row.source_id && row.revision && row.reason === "negative") action = "เทียบคู่มือฉบับที่ใช้อ้างอิงกับฉบับปัจจุบันก่อนแก้คำตอบ";
+        else if (row.topic === "คะแนนและสิทธิ์") action = "รอให้ทราบว่าถามถึง Royal Point, Safety Spot หรือคะแนนจากการรายงานจุดเสี่ยงก่อนเลือกคู่มือ";
+        else if (row.topic === "การเข้าใช้งาน") action = "รอชื่อระบบและขั้นตอนที่ติดก่อนเลือกคู่มือ ไม่ต้องขอรหัสผ่าน";
+        else if (row.topic === "เรื่องอื่นที่ยังจัดหมวดไม่ได้") action = "รอตัวอย่างที่บอกหัวข้อและสิ่งที่ต้องการทราบ ยังไม่ต้องเลือกคู่มือ";
+      }
+      return {label, action: mask(action), key, sample: valid ? sample : null};
+    }
+    function caseSources(sample) {
+      return canPublish && Array.isArray(sample?.sources) ? sample.sources.filter(s =>
+        Number.isSafeInteger(s?.id) && s.id > 0 && Number.isSafeInteger(s.revision) && s.revision > 0
+      ) : [];
+    }
+    function renderCase(row) {
+      const guide = reviewGuide(row);
+      const box = el("qualityCaseBody");
+      box.replaceChildren();
+      el("qualityCase").toggleAttribute("data-caution", editable(row) && ["unclear","conflict","service"].includes(guide.key));
+      if (!editable(row) && !guide.sample) return;
+      box.append(part("strong", (editable(row) ? "" : "ตอนเปิดงาน · ") + guide.label));
+      if (editable(row)) {
+        if (!guide.sample && !guide.manual && !guide.web) box.append(part("p", "งานนี้ไม่มีตัวอย่างคำถามเดิมให้ตรวจ"));
+        box.append(part("p", guide.action));
+      }
+      if (!guide.sample) return;
+      const {question, context, answer, detail} = guide.sample;
+      if (safeNote(detail)) box.append(part("p", detail));
+      if (!canPublish) return;
+      const list = part("dl");
+      const add = (title, value) => {
+        if (typeof value === "string" && value.trim()) list.append(part("dt", title), part("dd", value.trim()));
+      };
+      add("ส่วนของคำถามที่เปิดดูได้", question);
+      add("ลักษณะคำถาม", context);
+      add("ส่วนของคำตอบที่เปิดดูได้", answer);
+      add("คู่มือที่เกี่ยวข้องในครั้งนั้น", caseSources(guide.sample).map(s => "#" + s.id + " ฉบับ " + s.revision).join(" · "));
+      if (list.childElementCount) {
+        const details = part("details");
+        details.append(part("summary", "ดูบางส่วนของการสนทนา"), list);
+        box.append(details);
+      }
     }
     function percent(n) {
       return Number.isFinite(n) && n >= 0 && n <= 100 ? number(n) + "%" : "—";
@@ -1882,6 +1947,8 @@
     };
     function resetAssistant() {
       targetDoc = null;
+      el("qualityCaseBody").replaceChildren();
+      el("qualityCase").hidden = true;
       targetStale = false;
       fields.forEach(f=>{ f.value=""; });
       queryField.value = "";
@@ -2046,8 +2113,16 @@
       evidence.replaceChildren();
       sourceHint = data.documents.some(d=>d.eligible) ? "เปิดคู่มือด้านล่างแล้วเลือก “ใช้เป็นหลักฐาน” เพื่อให้ AI ช่วยร่าง" :
         "ไม่มีหลักฐานที่ใช้ร่างได้ ลองเปลี่ยนคำค้น หรือกรอกร่างเองเมื่อมีเอกสารยืนยัน";
-      for (const doc of data.documents) {
+      const refs = caseSources(reviewGuide(ticket).sample);
+      const more = part("details", null, "jq-more-docs");
+      const linked = data.documents.slice(3).filter(doc => refs.some(s => s.id === doc.id));
+      if (data.documents.length > 3) more.append(part("summary", "ดูตัวเลือกอื่นอีก " + number(data.documents.length - 3) +
+        " ฉบับ" + (linked.length ? " · มีเล่มที่เกี่ยวข้องกับตัวอย่าง " + number(linked.length) + " ฉบับ" : "")));
+      for (const [index, doc] of data.documents.entries()) {
         const card = sourceLine(doc);
+        const ref = refs.find(s => s.id === doc.id);
+        if (ref) card.querySelector("summary").append(part("span",
+          ref.revision === doc.revision ? "เกี่ยวข้องกับตัวอย่าง" : "ตัวอย่างอ้างถึงฉบับ " + ref.revision, "badge"));
         const actions = part("div",null,"jq-tools");
         if (doc.eligible) {
           const select = command("ใช้เป็นหลักฐาน", () => {
@@ -2071,8 +2146,9 @@
         }));
         if (!doc.eligible) actions.append(part("small","ใช้ตรวจเทียบได้เท่านั้น"));
         card.append(actions, card.querySelector(".jq-copy"));
-        evidence.append(card);
+        (index < 3 ? evidence : more).append(card);
       }
+      if (data.documents.length > 3) evidence.append(more);
       notes(evidence,data.warnings,true);
     }
     async function askEditor(name) {
@@ -2118,7 +2194,7 @@
             targetDoc = current;
             targetStale = false;
           }
-          statusLine(aiStatus,data.documents.length ? "พบ " + data.documents.length + " ฉบับ · ใช้เป็นหลักฐานได้ " + data.documents.filter(d=>d.eligible).length + " ฉบับ" : "ไม่พบคู่มือที่ตรงคำค้น บางเอกสารอาจอยู่ระหว่างตรวจสอบหรือมีข้อมูลที่ใช้กับ AI ไม่ได้");
+          statusLine(aiStatus,data.documents.length ? "พบ " + data.documents.length + " ฉบับ · เป็นเพียงตัวเลือก ไม่ต้องตรวจทุกเล่ม" : "ไม่พบคู่มือที่ตรงคำค้น บางเอกสารอาจอยู่ระหว่างตรวจสอบหรือมีข้อมูลที่ใช้กับ AI ไม่ได้");
         } else {
           notes(aiResult,data.warnings,true);
           notes(aiResult,data.findings);
@@ -2245,28 +2321,31 @@
       el("qualityScope").textContent = range + (ranked ? " · เรียงงานที่ยังเปิดตามความสำคัญเฉพาะหน้านี้" : "");
       el("qualityItems").innerHTML = rows.map((row, index) => {
         const tip = recommendation(row);
+        const guide = reviewGuide(row);
         const priority = tip?.priority === "high" ? "danger" : tip?.priority === "medium" ? "warning" : "";
-        const tag = row.reason === "conflict" ? "danger" : row.reason === "negative" ? "warning" : "";
+        const tag = guide.key === "conflict" ? "danger" : ["unclear","service"].includes(guide.key) ? "warning" : "";
         const source = row.status === "approved"
           ? (row.editor_target ? " · บันทึกลงคู่มือเลขที่ " + number(row.editor_target) : " · เพิ่มหัวข้อในคลังแล้ว")
           : /^\d+$/.test(String(row.source_id)) && Number(row.revision) > 0
           ? ` · คู่มือต้นทาง #${number(row.source_id)} ฉบับ ${number(row.revision)}` : "";
         const name = escapeHtml(mask(row.topic));
         const label = editable(row) ? (row.status === "draft" ? "ตรวจฉบับร่าง" : "ทบทวน") : "ดูรายละเอียด";
-        const shortcut = canPublish && editable(row) ? `<button class="button primary" type="button" data-assist-index="${index}" aria-label="ร่างและตรวจด้วย AI ${name}">ร่างและตรวจด้วย AI</button>` : "";
+        const reviewFirst = row.status === "open" && (guide.web || ["service","unclear","resolved"].includes(guide.key));
+        const shortcut = canPublish && editable(row) ? `<button class="button ${reviewFirst ? "ghost" : "primary"}" type="button" data-assist-index="${index}" aria-label="ร่างและตรวจด้วย AI ${name}">ร่างและตรวจด้วย AI</button>` : "";
         return `<article class="quality-row">
           <div>
             <div class="quality-tags">
               ${tip ? `<span class="badge ${priority}">${priorities[tip.priority]}</span>` : ""}
-              <span class="badge ${tag}">${escapeHtml(row.intent === "แอดมินขอทบทวน" ? "เปิดเอง" : reasons[row.reason] || "รอตรวจสอบ")}</span>
+              <span class="badge ${tag}">${escapeHtml(editable(row) || guide.sample || guide.manual ? guide.label : reasons[row.reason] || "รอตรวจสอบ")}</span>
               <small>${escapeHtml(labels[row.status])} · ${number(row.count)} ครั้ง</small>
             </div>
             <h4>${name} <span class="quality-intent">· ${escapeHtml(mask(row.intent))}</span></h4>
-            <small>พบล่าสุด ${escapeHtml(formatDate(row.last_seen))}${source}</small>
-            ${tip ? `<details class="jq-suggestion"><summary>ดูคำแนะนำ</summary><p class="quality-suggestion">${escapeHtml(mask(tip.action))}</p></details>` : ""}
+            ${editable(row) ? `<p class="jq-case-next">${escapeHtml(guide.action)}</p>` : ""}
+            <small>${!guide.manual && guide.key !== "service" && !guide.sample && editable(row) ? escapeHtml(reasons[row.reason] || "รอตรวจ") + " · " : ""}พบล่าสุด ${escapeHtml(formatDate(row.last_seen))}${source}</small>
+            ${tip && !guide.sample && guide.key !== "service" ? `<details class="jq-suggestion"><summary>ดูคำแนะนำ</summary><p class="quality-suggestion">${escapeHtml(mask(tip.action))}</p></details>` : ""}
           </div>
           ${shortcut}
-          <button class="button ghost" type="button" data-review-index="${index}" aria-label="${label} ${name}">${label}</button>
+          <button class="button ${reviewFirst ? "primary" : "ghost"}" type="button" data-review-index="${index}" aria-label="${label} ${name}">${label}</button>
         </article>`;
       }).join("") || '<p class="empty">ยังไม่มีหัวข้อในสถานะนี้</p>';
       el("qualityPrev").disabled = offset === 0;
@@ -2322,14 +2401,19 @@
       const publish = stage === "approve";
       const decision = publish || stage === "dismiss";
       const stored = ticket.status === "draft" && draft(ticket).every((value) => value.trim());
-      el("qualityAdvice").hidden = !edit || !recommendation(ticket);
+      el("qualityCase").hidden = decision || !el("qualityCaseBody").childElementCount;
+      const guide = reviewGuide(ticket);
+      el("qualityCaseTry").hidden = !edit || !canPublish || dirty || !!guide.web;
+      el("qualityCaseTry").disabled = busy;
+      el("qualityAdvice").hidden = !edit || !recommendation(ticket) || guide.key === "service";
+      el("qualityAction").hidden = !!guide.sample;
       el("qualityFields").hidden = !edit;
       el("qualityPreview").hidden = edit || !ticket.draft_topic;
       el("qualityDismiss").hidden = !edit;
       el("qualitySave").hidden = !edit;
       el("qualityReview").hidden = !edit || !canPublish || !stored;
       el("qualityCommit").hidden = !decision;
-      el("qualityClose").textContent = decision ? "ย้อนกลับ" : "กลับ";
+      el("qualityClose").textContent = decision ? "ย้อนกลับ" : edit && !dirty ? "เก็บไว้ก่อน" : "กลับ";
       el("qualityClose").disabled = busy;
       el("qualityExit").disabled = busy;
       el("qualityExit").textContent = decision ? "ย้อนกลับ" : "ปิด";
@@ -2355,7 +2439,9 @@
         !edit ? (ticket.status === "approved" ? "ไม่ต้องคัดลอกลงตารางอีก เปิดคลังคู่มือเพื่อดูฉบับปัจจุบันได้" :
           ticket.status === "dismissed" ? "ปิดงานแล้ว" : "ผู้ดูแลหลักเป็นผู้ตรวจและอนุมัติร่างนี้") :
         dirty ? "บันทึกร่างก่อนเผยแพร่หรือปิดรายการ" :
-        canPublish ? (stored ? "บันทึกร่างแล้ว ตรวจเนื้อหาอีกครั้งก่อนเผยแพร่" : "บันทึกร่างเพื่อกลับมาตรวจและเผยแพร่ภายหลัง") : "คุณบันทึกฉบับร่างได้ ผู้ดูแลหลักเป็นผู้อนุมัติการเผยแพร่";
+        canPublish ? (stored ? "บันทึกร่างแล้ว ตรวจเนื้อหาอีกครั้งก่อนเผยแพร่" :
+          guide.key === "unclear" || guide.key === "service" ? "เก็บไว้ก่อน งานจะยังอยู่ในคิวเดิม" :
+          "บันทึกร่างเพื่อกลับมาตรวจและเผยแพร่ภายหลัง") : "คุณบันทึกฉบับร่างได้ ผู้ดูแลหลักเป็นผู้อนุมัติการเผยแพร่";
     }
 
     function showProblem(text) {
@@ -2382,6 +2468,7 @@
       el("qualityCompared").replaceChildren();
       queryField.value = String(row.topic || "").slice(0,160);
       el("qualityContext").textContent = mask(`${row.topic} · ${row.intent}`);
+      renderCase(row);
       const tip = recommendation(row);
       el("qualityWhy").textContent = mask(tip?.why);
       el("qualityAction").textContent = mask(tip?.action);
@@ -2492,6 +2579,11 @@
     dialog.oncancel = (event) => { event.preventDefault(); close(); };
     el("qualityClose").onclick = close;
     el("qualityExit").onclick = close;
+    el("qualityCaseTry").onclick = async () => {
+      if (!ticket || stage !== "edit" || !canPublish || modified() || writing || aiBusy) return;
+      await close();
+      if (!dialog.open) showTab("Lookup");
+    };
     el("qualityFields").oninput = () => { clearResult(); controls(); };
     el("qualitySave").onclick = submit;
     el("qualityCommit").onclick = submit;

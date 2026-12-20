@@ -2015,3 +2015,37 @@ body:has(#qualityDialog[open], #qualityConfirm[open]) { overflow: hidden; }
   #qualityDialog .quality-dialog-body { display: block; max-height: none; }
   #qualityScroll { overflow: visible; }
 }
+
+#view-quality .jq-case-next {
+  margin: 5px 0;
+  font-size: .95rem;
+  line-height: 1.5;
+  color: #214d43;
+}
+#qualityDialog #qualityCase {
+  padding: 12px 15px;
+  background: #edf8f4;
+  border-left: 4px solid #137659;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+#qualityDialog #qualityCase[data-caution] {
+  background: #fff8e9;
+  border-color: #bf730b;
+}
+#qualityCase p { margin: 3px 0; }
+#qualityCase details { margin-top: 7px; }
+#qualityCase summary { color: #006451; cursor: pointer; font-weight: 700; }
+#qualityCase dl { margin: 8px 0 0; padding: 10px 12px; background: white; border-radius: 8px; }
+#qualityCase dt { font-weight: 700; }
+#qualityCase dd { margin: 0; white-space: pre-wrap; }
+#qualityCase dd + dt { margin-top: 8px; }
+#qualityCaseTry { margin-top: 8px; }
+#qualityDocs summary .badge { margin-inline-start: 6px; white-space: normal; }
+#view-quality .jq-more-docs > summary { cursor: pointer; padding: 10px; color: #006451; font-weight: 700; }
+@media (max-width: 560px) {
+  #qualityDialog #qualityCase { padding: 9px 11px; font-size: .95rem; }
+  #qualityDialog #qualityCaseTry { width: 100%; }
+}

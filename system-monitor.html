@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-17c" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-18a" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-17c" defer></script>
+    <script src="system-monitor.js?v=quality-18a" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -462,7 +462,8 @@
                   <details class="jq-guide">
                     <summary>งานเหล่านี้มาจากไหน อนุมัติแล้วไปไหนต่อ</summary>
                     <ol>
-                      <li><strong>รอตรวจ</strong> จอห์นนี่หาคำตอบในคู่มือไม่เจอ พบข้อมูลไม่ตรงกัน มีคนกดว่าไม่ช่วย หรือแอดมินเปิดงานเอง เรื่องเดิมที่ยังค้างอาจถูกรวมไว้ด้วยกัน</li>
+                      <li><strong>รอตรวจ</strong> จอห์นนี่หาคำตอบไม่เจอ พบข้อมูลไม่ตรงกัน ระบบไม่พร้อม มีคนกดว่าไม่ช่วย หรือแอดมินเปิดงานเอง เรื่องเดิมที่ยังค้างอาจถูกรวมไว้ด้วยกัน</li>
+                      <li><strong>เลือกเฉพาะคู่มือที่เกี่ยวข้อง</strong> ผลค้นเป็นตัวเลือก ไม่ต้องตรวจทุกเล่ม ถ้าข้อมูลยังไม่พอ กด “เก็บไว้ก่อน” เพื่อกลับมาทำต่อ งานจะยังอยู่ในคิวเดิม</li>
                       <li><strong>บันทึกร่าง</strong> เขียนเองหรือให้ AI ช่วย ถ้าต้องการใช้ข้อเสนอของ AI ให้กด “นำร่างไปใช้” แล้วตรวจเนื้อหาและที่มา การบันทึกร่างยังไม่แก้คู่มือ</li>
                       <li><strong>อนุมัติ</strong> ผู้ดูแลหลักตรวจและยืนยัน ระบบบันทึกลงคลังคู่มือ (safety_knowledge) ให้เลย ถ้าเลือก “แก้บทความนี้” จะเก็บฉบับเก่าก่อนแก้เล่มเดิม ถ้าสร้างหัวข้อใหม่จะเพิ่มรายการใหม่</li>
                     </ol>
@@ -642,6 +643,10 @@
                 </div>
                 <div id="qualityScroll">
                   <p id="qualityContext"></p>
+                  <aside id="qualityCase" aria-label="สาเหตุและวิธีทบทวน" hidden>
+                    <div id="qualityCaseBody"></div>
+                    <button id="qualityCaseTry" type="button" class="button ghost" hidden>ไปลองค้นหา</button>
+                  </aside>
                   <div id="qualityChanges" class="jq-changes" hidden></div>
                   <div id="qualityPublished" hidden>
                     <button type="button" class="button ghost" id="qualityCompareApproved">เทียบกับฉบับก่อนอนุมัติ</button>
@@ -658,7 +663,7 @@
                         <button type="button" class="button primary" id="qualityGenerate" aria-describedby="qualitySteps">ให้ AI ร่างคำตอบ</button>
                         <button type="button" class="button ghost" id="qualityVerify" aria-describedby="qualitySteps">ตรวจร่างด้วย AI</button>
                       </div>
-                      <p class="quality-caption">เลือกได้สูงสุด 5 ฉบับ การร่างและตรวจด้วย Gemini อาจมีค่าใช้จ่าย</p>
+                      <p class="quality-caption">เลือกเฉพาะเล่มที่ตอบเรื่องนี้ได้ ใช้แค่ 1 ฉบับก็ได้ สูงสุด 5 ฉบับ การร่างและตรวจด้วย Gemini อาจมีค่าใช้จ่าย</p>
                       <div id="qualityAIResult"></div>
                       <div id="qualitySelected"></div>
                       <div class="jq-tools jq-edit-search">
