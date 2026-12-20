@@ -2101,3 +2101,29 @@ body:has(#qualityDialog[open], #qualityConfirm[open]) { overflow: hidden; }
   outline: 3px solid var(--green-600);
   outline-offset: 2px;
 }
+#qualityDialog .jq-trial-actions { display: flex; flex-wrap: wrap; gap: 0 8px; }
+#qualityDialog .jq-trial { background: #f2f8f5; padding: 10px; margin-top: 8px; border-radius: 10px; }
+#qualityDialog .jq-trial input { font: inherit; margin-top: 4px; width: 100%; min-width: 0; }
+#qualityDialog .jq-trial ul { padding-left: 18px; margin: 3px 0; }
+#qualityDialog .jq-trial [tabindex]:focus-visible { outline: 2px solid var(--green-600); outline-offset: 2px; }
+#qualityEmpty:not([hidden]) {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 16px;
+  padding: 20px;
+  background: #f2f9f6;
+  border-radius: 14px;
+}
+#qualityEmpty > div { flex: 1 1 240px; }
+#qualityEmpty strong { color: #055846; font-size: 1.08rem; }
+#qualityEmpty p { margin: 3px 0 0; color: #46665f; }
+#qualityReport .jq-retire { color: #065c4b; font-weight: 600; margin: 4px 0; }
+#qualityDialog .jq-next { padding: 10px; background: white; border-left: 3px solid #0c8166; border-radius: 6px; }
+#qualityDialog .jq-trial label { display: block; }
+@media (max-width:540px) {
+  #qualityEmpty:not([hidden]) { gap: 10px; padding: 14px; }
+  #qualityEmpty > div { flex-basis: 155px; }
+  #qualityClosedHistory { width: 100%; }
+}

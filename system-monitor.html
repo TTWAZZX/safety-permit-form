@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-18b" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-18c" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-18b" defer></script>
+    <script src="system-monitor.js?v=quality-18c" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -467,9 +467,19 @@
                       <li><strong>บันทึกร่าง</strong> เขียนเองหรือให้ AI ช่วย ถ้าต้องการใช้ข้อเสนอของ AI ให้กด “นำร่างไปใช้” แล้วตรวจเนื้อหาและที่มา การบันทึกร่างยังไม่แก้คู่มือ</li>
                       <li><strong>อนุมัติ</strong> ผู้ดูแลหลักตรวจและยืนยัน ระบบบันทึกลงคลังคู่มือ (safety_knowledge) ให้เลย ถ้าเลือก “แก้บทความนี้” จะเก็บฉบับเก่าก่อนแก้เล่มเดิม ถ้าสร้างหัวข้อใหม่จะเพิ่มรายการใหม่</li>
                     </ol>
-                    <p>เลือกสถานะ “อนุมัติแล้ว” เพื่อดูผลย้อนหลัง ถ้าไม่ต้องแก้คู่มือ ให้เลือก “ปิดงานนี้” การปิดงานไม่ลบคู่มือ</p>
+                    <p>เลือก “ค้นคู่มือและลองถาม” แล้ว “ลองค้นซ้ำ” เพื่อดูว่าค้นเจอเล่มที่ต้องการไหม ถ้าตรวจเนื้อหาแล้วครบ หรือไม่มีตัวอย่างให้ตามต่อ ให้ปิดงานได้ ดูประวัติที่ “ปิดแล้ว” หากพบปัญหานี้อีก จอห์นนี่จะเปิดงานใหม่ให้</p>
                   </details>
                   <p id="qualityScope" class="quality-caption" aria-live="polite"></p>
+                  <div id="qualityEmpty" hidden>
+                    <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" fill="none">
+                      <circle cx="20" cy="20" r="20" fill="#d6f1e7"/>
+                      <path d="m11 20 6 6 12-13" stroke="#08765b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <div><strong>ตอนนี้ไม่มีงานค้าง</strong>
+                      <p>เมื่อจอห์นนี่พบปัญหาครั้งใหม่ งานจะปรากฏที่นี่ แม้เคยปิดเรื่องนั้นแล้ว</p>
+                    </div>
+                    <button type="button" class="button ghost" id="qualityClosedHistory">ดูงานที่ปิดแล้ว</button>
+                  </div>
                   <div id="qualityItems"></div>
                   <nav class="quality-pager" aria-label="หน้ารายการทบทวน">
                     <button id="qualityPrev" type="button" class="button ghost">ก่อนหน้า</button>
