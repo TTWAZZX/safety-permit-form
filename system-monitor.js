@@ -982,9 +982,48 @@
     let offset = 0, ticket = null, stage = "", writing = false;
     let rows = [], canPublish = false, sequence = 0;
 
-    function renderMetrics({ metrics: m, models }) {
+    const priorities = { high: "สำคัญมาก", medium: "สำคัญ", normal: "ตามคิวปกติ" };
+    const safeNote = (s) => typeof s === "string" && s.trim().length > 0 && s.length <= 500;
+    function recommendation(row) {
+      const tip = row.recommendation;
+      return editable(row) && tip && typeof tip.priority === "string" && Object.hasOwn(priorities, tip.priority) &&
+        [tip.why, tip.action, tip.check].every(safeNote) ? tip : null;
+    }
+    function percent(n) {
+      return Number.isFinite(n) && n >= 0 && n <= 100 ? number(n) + "%" : "—";
+    }
+    function renderLearning(summary) {
+      const panel = el("qualityLearning");
+      panel.hidden = !summary;
+      if (!summary) return;
+      el("qualityLearningTitle").textContent = summary.days === 1 ? "ภาพรวมการตอบใน 24 ชั่วโมง" :
+        `ภาพรวมการตอบย้อนหลัง ${number(summary.days)} วัน`;
+      el("qualityRates").textContent = `ตอบได้ ${percent(summary.answered_pct)} ของคำถาม · มีผู้ประเมิน ${percent(summary.rated_pct)} ของคำตอบ`;
+      const list = el("qualitySignals");
+      list.replaceChildren();
+      if (Array.isArray(summary.signals)) {
+        for (const text of summary.signals.filter(safeNote).slice(0, 3)) {
+          const li = document.createElement("li");
+          li.textContent = mask(text);
+          list.append(li);
+        }
+      }
+    }
+
+    // Ranking applies to this page only. Bind actions to the same ordered
+    // array as the displayed rows, keeping the original ID and version.
+    function rankPage(ids) {
+      const pending = rows.filter(editable);
+      if (!pending.length || !Array.isArray(ids) || ids.length !== pending.length ||
+          new Set(ids).size !== ids.length || pending.some((row) => !ids.includes(row.id) || !recommendation(row))) return false;
+      const rank = new Map(ids.map((id, i) => [id, i]));
+      rows = [...rows].sort((a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length));
+      return true;
+    }
+
+    function renderMetrics({ metrics: m, models }, summary) {
       const votes = Number(m.helpful) + Number(m.unhelpful);
-      const positive = votes ? Math.round(100 * Number(m.helpful) / votes) + "%" : "—";
+      const positive = votes ? percent(summary ? summary.helpful_pct : Math.round(100 * Number(m.helpful) / votes)) : "—";
       const missing = Number(m.unpriced_calls);
       el("qualityCards").innerHTML = [
         metric("คำถามทั้งหมด", number(m.total), `ตอบได้ ${number(m.answered)} · ถามกลับ ${number(m.clarify)}`),
@@ -1012,11 +1051,13 @@
         </tr>`).join("") || '<tr><td colspan="9">ยังไม่มีการเรียกใช้ที่บันทึกไว้</td></tr>';
     }
 
-    function renderQueue(count) {
+    function renderQueue(count, ranked) {
       const end = offset + rows.length;
       const range = count ? `แสดง ${number(offset + 1)}–${number(end)} จาก ${number(count)} หัวข้อ` : "";
-      el("qualityScope").textContent = range;
+      el("qualityScope").textContent = range + (ranked ? " · เรียงงานที่ยังเปิดตามความสำคัญเฉพาะหน้านี้" : "");
       el("qualityItems").innerHTML = rows.map((row, index) => {
+        const tip = recommendation(row);
+        const priority = tip?.priority === "high" ? "danger" : tip?.priority === "medium" ? "warning" : "";
         const tag = row.reason === "conflict" ? "danger" : row.reason === "negative" ? "warning" : "";
         const source = /^\d+$/.test(String(row.source_id)) && Number(row.revision) > 0
           ? ` · อ้างอิงเอกสาร ${number(row.source_id)} ฉบับ ${number(row.revision)}` : "";
@@ -1025,11 +1066,13 @@
         return `<article class="quality-row">
           <div>
             <div class="quality-tags">
+              ${tip ? `<span class="badge ${priority}">${priorities[tip.priority]}</span>` : ""}
               <span class="badge ${tag}">${escapeHtml(reasons[row.reason] || "รอตรวจสอบ")}</span>
               <small>${escapeHtml(labels[row.status])} · ${number(row.count)} ครั้ง</small>
             </div>
             <h4>${name} <span class="quality-intent">· ${escapeHtml(mask(row.intent))}</span></h4>
             <small>พบล่าสุด ${escapeHtml(formatDate(row.last_seen))}${source}</small>
+            ${tip ? `<p class="quality-suggestion">${escapeHtml(mask(tip.action))}</p>` : ""}
           </div>
           <button class="button ghost" type="button" data-review-index="${index}" aria-label="${label} ${name}">${label}</button>
         </article>`;
@@ -1062,8 +1105,10 @@
         }
         rows = data.items;
         canPublish = data.can_publish === true;
-        renderMetrics(data);
-        renderQueue(data.count);
+        const summary = data.learning?.days === Number(params.days) ? data.learning : null;
+        renderMetrics(data, summary);
+        renderLearning(summary);
+        renderQueue(data.count, rankPage(summary?.ranked_ids));
         info.textContent = message;
         info.hidden = !message;
         report.hidden = false;
@@ -1082,6 +1127,7 @@
       const publish = stage === "approve";
       const decision = publish || stage === "dismiss";
       const stored = ticket.status === "draft" && draft(ticket).every((value) => value.trim());
+      el("qualityAdvice").hidden = !edit || !recommendation(ticket);
       el("qualityFields").hidden = !edit;
       el("qualityPreview").hidden = edit || !ticket.draft_topic;
       el("qualityDismiss").hidden = !edit;
@@ -1127,6 +1173,10 @@
           !Number.isSafeInteger(row.version) || row.version < 1) return;
       ticket = row;
       el("qualityContext").textContent = mask(`${row.topic} · ${row.intent}`);
+      const tip = recommendation(row);
+      el("qualityWhy").textContent = mask(tip?.why);
+      el("qualityAction").textContent = mask(tip?.action);
+      el("qualityCheck").textContent = mask(tip?.check);
       const values = draft(row);
       fields.forEach((node, i) => { node.value = values[i]; });
       el("qualitySavedTitle").textContent = values[0];
