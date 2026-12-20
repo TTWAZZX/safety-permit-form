@@ -15,6 +15,7 @@ for (const tab of [
   "storage",
   "retention",
   "line",
+  "quality",
   "richmenu",
   "health",
   "audit",
@@ -84,10 +85,23 @@ for (const productionBehavior of [
   "showProductionAction",
   "cloneProductionToDraft",
   "actionsFromProductionMenu",
-  "คัดลอกภาพ ปุ่ม และ Action จาก Production เข้า Editor แล้ว",
+  "usesProductionImage: true",
+  "actions: actionsFromProductionMenu(menu)",
+  "ระบบใช้ภาพเดิมให้อัตโนมัติ",
 ]) {
   if (!js.includes(productionBehavior))
     throw new Error(`Rich Menu Production preview is missing ${productionBehavior}`);
+}
+for (const name of ["Overview", "Queue", "Library", "Lookup", "Costs"]) {
+  if (
+    !html.includes('id="qualityTab' + name + '"') ||
+    !html.includes('aria-controls="qualityPane' + name + '"') ||
+    !html.includes('id="qualityPane' + name + '"')
+  ) throw new Error("Missing answer quality tab or destination " + name);
+}
+for (const id of ["qualityChanges", "qualityCompareApproved", "qualityConfirm"]) {
+  if (!html.includes('id="' + id + '"') || !js.includes('el("' + id + '")'))
+    throw new Error("Missing quality review control " + id);
 }
 for (const insightElement of [
   "lineForecastCards",
