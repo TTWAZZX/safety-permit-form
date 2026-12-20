@@ -58,6 +58,13 @@ body.johnny-search {
     cursor: pointer;
     margin-top: 20px;
 }
+.js-renew { margin-top: 14px; }
+.js-result:has(.js-renew) + .js-close {
+    background: transparent;
+    color: inherit;
+    border: 1px solid currentColor;
+}
+.js-close:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .js-loading::before {
     content: "";
     display: inline-block;

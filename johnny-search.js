@@ -128,12 +128,24 @@ function dailyRetryEstimate(value) {
     }).format(retry);
 }
 
-function showError(card, status, google, dailyRetryAt) {
+function showError(card, status, google, dailyRetryAt, action) {
+    if (status === 410 && action) {
+        const button = element("button", "js-close js-renew", "ค้นใหม่ด้วยคำถามเดิม");
+        button.type = "button";
+        button.addEventListener("click", () => {
+            button.disabled = true;
+            void action();
+        }, {once: true});
+        card.replaceChildren(element("h2", "", "ค้นเรื่องเดิมอีกครั้งได้ครับ"),
+            element("p", "", "ลิงก์เดิมใช้ไปแล้วหรือหมดเวลาครับพี่ ถ้าต้องการข้อมูลล่าสุด พี่ให้น้องค้นด้วย Google ใหม่ได้อีกครั้งภายใน 30 นาทีจากที่ถามครับ"),
+            button);
+        return;
+    }
     const estimate = status === 429 && dailyRetryEstimate(dailyRetryAt);
     const messages = {
         401: "พี่เปิดลิงก์อีกครั้งใน LINE เพื่อยืนยันตัวตนได้เลยครับ",
         403: "พี่เปิดลิงก์ด้วยบัญชี LINE ที่ส่งคำถามมานะครับ",
-        410: "ลิงก์นี้เปิดไปแล้วหรือหมดเวลาแล้วครับ พี่กลับไปถามน้องอีกครั้งในแชทได้เลยครับ",
+        410: "ลิงก์นี้หมดเวลาหรือใช้กับบัญชีนี้ไม่ได้แล้วครับ พี่กลับไปถามน้องในแชทอีกครั้งได้เลยครับ",
         422: "น้องยังตรวจสอบคำตอบจากเว็บไม่ได้ครับ พี่ลองระบุหัวข้อ สถานที่ หรือวันที่ให้ชัดขึ้นนะครับ",
         429: estimate
             ? "โมเดลที่น้องใช้ค้นเว็บรุ่นหนึ่งถึงขีดจำกัดรายวันแล้วครับ คาดว่ารุ่นนี้จะค้นได้อีกครั้งประมาณ " + estimate + " น. ตามเวลาไทย พี่ลองถามใหม่ในแชทช่วงนั้นได้ครับ"
@@ -153,12 +165,6 @@ function showError(card, status, google, dailyRetryAt) {
 }
 
 export async function openJohnnySearch(tickets, liff) {
-    // Only select a view here. The Edge Function verifies the LINE account
-    // and ticket independently before allowing a second search.
-    if (new URLSearchParams(location.search).get("pilot") === "15") {
-        const pilot = await import("./johnny-search-15.js");
-        return pilot.openJohnnySearch(tickets, liff);
-    }
     const style = document.createElement("link");
     style.rel = "stylesheet";
     style.href = new URL("./johnny-search.css", import.meta.url).href;
@@ -173,7 +179,6 @@ export async function openJohnnySearch(tickets, liff) {
         element("h1", "", "ค้นเว็บกับจอห์นนี่"));
     const card = element("section", "js-result");
     card.setAttribute("aria-live", "polite");
-    card.append(element("p", "js-loading", "น้องกำลังค้นและตรวจสอบข้อมูลให้พี่ครับ…"));
     main.append(heading, card);
     if (liff.isInClient()) {
         const close = element("button", "js-close", "กลับไปคุยกับจอห์นนี่");
@@ -184,27 +189,51 @@ export async function openJohnnySearch(tickets, liff) {
     document.body.append(main);
     history.replaceState(null, "", location.pathname + "?target=johnny-search");
     if (tickets.length !== 1 || !ticketPattern.test(tickets[0])) return showError(card, 410);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
-    try {
-        const token = liff.getAccessToken();
-        if (!token) return showError(card, 401);
-        const res = await fetch(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-            body: JSON.stringify({ticket: tickets[0]}),
-            signal: controller.signal, credentials: "omit", cache: "no-store",
-            redirect: "error", referrerPolicy: "no-referrer",
-        });
-        if (!res.ok) {
-            const details = [422, 429, 503].includes(res.status)
-                ? await res.json().catch(() => null) : null;
-            return showError(card, res.status, details?.google, details?.dailyRetryAt);
-        }
-        displayResult(card, await res.json());
-    } catch {
-        showError(card, 503);
-    } finally {
-        clearTimeout(timer);
+    const ticket = tickets[0];
+    // If the connection dropped while the first lookup was being processed,
+    // check the same ticket again. A lost response is never consent to renew.
+    function offerReopen() {
+        const button = element("button", "js-close js-reopen", "ลองเปิดอีกครั้ง");
+        button.type = "button";
+        button.addEventListener("click", () => {
+            button.disabled = true;
+            void submit(false);
+        }, {once: true});
+        card.append(button);
     }
+    // An expired open never calls Google a second time on its own. Recheck
+    // the current LIFF identity at the moment the owner confirms a new lookup.
+    async function submit(renew) {
+        card.replaceChildren(element("p", "js-loading", renew
+            ? "น้องกำลังค้นข้อมูลใหม่ให้พี่ครับ…" : "น้องกำลังค้นและตรวจสอบข้อมูลให้พี่ครับ…"));
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30000);
+        try {
+            const token = liff.getAccessToken();
+            if (!token) return showError(card, 401);
+            const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+                body: JSON.stringify(renew ? {ticket, renew: true} : {ticket}),
+                signal: controller.signal, credentials: "omit", cache: "no-store",
+                redirect: "error", referrerPolicy: "no-referrer",
+            });
+            if (!res.ok) {
+                const details = [410, 422, 429, 503].includes(res.status)
+                    ? await res.json().catch(() => null) : null;
+                const confirm = !renew && res.status === 410 && details?.renew === true
+                    ? () => submit(true) : undefined;
+                showError(card, res.status, details?.google, details?.dailyRetryAt, confirm);
+                if (!renew && res.status === 503 && !details?.google) offerReopen();
+                return;
+            }
+            displayResult(card, await res.json());
+        } catch {
+            showError(card, 503);
+            if (!renew) offerReopen();
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    await submit(false);
 }
