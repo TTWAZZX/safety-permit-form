@@ -19,7 +19,7 @@
     <title>Johnny Control Center | TSH Safety</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="portal-module-favicon.css" />
-    <link rel="stylesheet" href="system-monitor.css?v=quality-18a" />
+    <link rel="stylesheet" href="system-monitor.css?v=quality-18b" />
     <script
       charset="utf-8"
       src="https://static.line-scdn.net/liff/edge/2/sdk.js"
@@ -27,7 +27,7 @@
     ></script>
     <script src="system-monitor-config.js" defer></script>
     <script src="portal-module-favicon.js" defer></script>
-    <script src="system-monitor.js?v=quality-18a" defer></script>
+    <script src="system-monitor.js?v=quality-18b" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#mainContent">ข้ามไปยังเนื้อหา</a>
@@ -670,7 +670,13 @@
                         <input type="search" autocomplete="off" id="qualityQuery" aria-label="หาเอกสารประกอบ" maxlength="160" placeholder="คำค้นหรือชื่อคู่มือ" />
                         <button type="button" class="button ghost" id="qualityFind">หาเอกสารประกอบ</button>
                       </div>
+                      <div id="qualitySuggestArea" hidden>
+                        <div id="qualitySuggestions" hidden></div>
+                        <button type="button" class="button" id="qualitySuggest" aria-describedby="qualitySuggestHint" aria-controls="qualityGuide">ให้ AI ช่วยเลือกคู่มือ</button>
+                        <p id="qualitySuggestHint">AI ดูเฉพาะคำสำคัญและผลการจับคู่ ไม่ส่งแชทหรือคู่มือต้นฉบับ อาจมีค่าใช้จ่าย</p>
+                      </div>
                       <p id="qualityAIStatus" role="status"></p>
+                      <div id="qualityGuide" aria-live="polite" hidden></div>
                       <div id="qualityDocs"></div>
                     </div>
                     <div id="qualityFields" class="editor-panel">

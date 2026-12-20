@@ -1372,6 +1372,10 @@
       grid.append(sourceCard(before, "ฉบับที่ใช้อยู่ · " + before.revision), sourceCard(after, "เนื้อหาที่เสนอ"));
       return grid;
     }
+    function reviewOnly(doc) {
+      return doc.review_only === true && doc.excerpt_only === true && doc.editable === false &&
+        doc.eligible === false && ["approved","legacy"].includes(doc.review_status);
+    }
     function sourceLine(doc) {
       const card = part("details", null, "jq-doc");
       const labels = { approved: "อนุมัติแล้ว", legacy: "ข้อมูลเดิม", pending: "รอตรวจ", blocked: "ระงับ" };
@@ -1381,7 +1385,8 @@
         part("div", doc.content, "jq-copy"));
       if (doc.review_status==="legacy") card.append(part("p","ข้อมูลเดิมยังไม่อนุมัติ โปรดตรวจสอบต้นฉบับและระบุที่มาก่อนเผยแพร่","jq-bad"));
       if (doc.truncated) card.append(part("p", "แสดงเนื้อหาบางส่วนเท่านั้น", "quality-caption"));
-      if (doc.excerpt_only) card.append(part("p","ตัดคำสั่งท้ายคู่มือออกแล้ว ใช้เนื้อหาเป็นหลักฐานได้โดยไม่แก้ทับเล่มเดิม","quality-caption"));
+      if (reviewOnly(doc)) card.append(part("p","อ่านเทียบเฉพาะส่วนที่เปิดดูได้ · เลือกเป็นหลักฐานหรือแก้ไขจากหน้านี้ไม่ได้","quality-caption"));
+      else if (doc.excerpt_only && doc.eligible) card.append(part("p","ตัดคำสั่งท้ายคู่มือออกแล้ว ใช้เนื้อหาเป็นหลักฐานได้โดยไม่แก้ทับเล่มเดิม","quality-caption"));
       return card;
     }
     let libraryBusy = false, aiBusy = false, perfBusy = false, toolEpoch = 0;
@@ -1390,6 +1395,7 @@
     const lib = el("qualityLibraryResults"), libStatus = el("qualityLibraryStatus");
     const searchField = el("qualityLibraryQuery"), queryField = el("qualityQuery");
     const assistant = el("qualityAssistant"), evidence = el("qualityDocs");
+    const guideBox = el("qualityGuide"), examples = el("qualitySuggestions");
     const aiResult = el("qualityAIResult"), aiStatus = el("qualityAIStatus");
     const difference = el("qualityDiff");
     const perf = el("qualityPerfResults"), perfStatus = el("qualityPerfStatus");
@@ -1956,6 +1962,9 @@
       selection.clear();
       sourceHint = "";
       evidence.replaceChildren();
+      clearGuide();
+      examples.replaceChildren();
+      examples.hidden = true;
       el("qualitySelected").replaceChildren();
       difference.replaceChildren();
       difference.hidden = true;
@@ -2014,6 +2023,7 @@
         box.append(row);
       }
       for (const node of assistant.querySelectorAll("button,input")) node.disabled = aiBusy || writing;
+      el("qualitySuggest").disabled ||= !queryField.value.trim() || pendingTarget();
       el("qualityGenerate").disabled ||= !selection.size || pendingTarget();
       el("qualityVerify").disabled ||= !selection.size || pendingTarget() || fields.some(field=>field.value.trim().length < field.minLength);
       const step = pendingTarget() ? "ตรวจต้นฉบับล่าสุดก่อนดำเนินการ" :
@@ -2092,6 +2102,7 @@
     };
     function assistControls(edit,publish) {
       assistant.hidden = !canPublish || !edit;
+      el("qualitySuggestArea").hidden = assistant.hidden || !!reviewGuide(ticket).web;
       el("qualityJumpAI").hidden = assistant.hidden;
       if (!assistant.hidden) selectionView();
       difference.hidden = !targetDoc || !(edit || publish);
@@ -2109,22 +2120,100 @@
       clearResult();
       controls();
     }
+    function clearGuide() {
+      guideBox.replaceChildren();
+      guideBox.hidden = true;
+    }
+    function queryExamples(row) {
+      if (!canPublish || !editable(row)) return;
+      const queries = new Map([
+        ["คะแนนและสิทธิ์", ["แลกแต้ม Royal Point", "สะสมคะแนน Safety Spot", "คะแนนจากรายงานจุดเสี่ยง"]],
+        ["การเข้าใช้งาน", ["ลืมรหัสผ่าน Contractor", "เข้าสู่ระบบ Safety Spot", "ลงทะเบียน Royal Point"]],
+        ["เรื่องอื่นที่ยังจัดหมวดไม่ได้", ["จุดติดตั้ง Spill Kit", "วิธีเบิก PPE", "ขอ E-Pass รายครั้ง"]],
+      ]).get(row.topic);
+      if (!queries) return;
+      examples.hidden = false;
+      examples.append(part("p","ตัวอย่างคำค้น · เลือกเมื่อทราบเรื่องแล้ว หรือพิมพ์เอง"));
+      for (const query of queries) examples.append(command(query, () => {
+        queryField.value = query;
+        queryField.oninput();
+        queryField.focus();
+      }));
+    }
+    function showGuide(guide, cards) {
+      clearGuide();
+      if (!guide || !["local","ai","fallback"].includes(guide.mode) ||
+          !safeNote(guide.message) || !Array.isArray(guide.items) || guide.items.length > 3) return;
+      const rows = [];
+      for (const item of guide.items) {
+        const match = cards.get(item?.id);
+        if (!match || match.doc.revision !== item.revision ||
+            (!reviewOnly(match.doc) && (match.doc.eligible !== true || match.doc.review_only)) ||
+            ![item.reason,item.action].every(safeNote) ||
+            typeof item.heading !== "string" || typeof item.excerpt !== "string") return;
+        const {doc, card} = match;
+        const entry = part("details");
+        entry.open = !rows.length;
+        const title = (rows.length + 1) + ". " + doc.topic + " · ฉบับ " + doc.revision;
+        entry.append(part("summary",title));
+        if (reviewOnly(doc)) entry.append(part("small","อ่านเทียบเฉพาะส่วนที่เปิดดูได้","quality-caption"));
+        entry.append(part("p", item.reason));
+        if (item.heading || item.excerpt) {
+          const quote = part("blockquote");
+          if (item.heading) quote.append(part("strong", item.heading));
+          if (item.excerpt) quote.append(part("span",item.excerpt));
+          entry.append(quote);
+        }
+        entry.append(part("strong", "จุดที่ควรตรวจ"),part("p", item.action));
+        const open = command("เปิดคู่มือ", () => {
+          if (aiBusy || writing || !evidence.contains(card)) return;
+          const more = card.closest(".jq-more-docs");
+          if (more) more.open = true;
+          card.open = true;
+          const summary = card.querySelector("summary");
+          summary.focus({preventScroll:true});
+          summary.scrollIntoView({block:"start"});
+        });
+        open.setAttribute("aria-label","เปิดคู่มือ " + mask(title));
+        entry.append(open);
+        rows.push(entry);
+        const copy = card.querySelector(".jq-copy");
+        const text = copy.textContent;
+        const phrase = [item.excerpt,item.heading].map(mask).find(s => s && text.includes(s));
+        if (phrase) {
+          const start = text.indexOf(phrase);
+          copy.replaceChildren(text.slice(0,start),part("mark",phrase),text.slice(start + phrase.length));
+        }
+      }
+      const heading = part("div",null,"jq-guide-head");
+      heading.append(part("strong", rows.length > 1 ? "คู่มือที่ควรตรวจ" : rows.length ? "เริ่มตรวจจากเล่มนี้" : "ยังไม่ต้องเลือกคู่มือ"),
+        part("span", {local:"จากคำค้น", ai:"AI แนะนำ", fallback:"ใช้ผลค้นแทน AI"}[guide.mode], "badge"));
+      guideBox.toggleAttribute("data-empty", !rows.length);
+      guideBox.append(heading, part("p",guide.message), ...rows);
+      guideBox.hidden = false;
+    }
     function renderDocuments(data) {
       evidence.replaceChildren();
-      sourceHint = data.documents.some(d=>d.eligible) ? "เปิดคู่มือด้านล่างแล้วเลือก “ใช้เป็นหลักฐาน” เพื่อให้ AI ช่วยร่าง" :
+      const broad = data.guide?.items?.length === 0 && !ticket.editor_target && !targetDoc;
+      const visible = broad && data.documents.length > 3 ? 0 : 3;
+      sourceHint = broad ? "ถ้ายังไม่ทราบเรื่อง เก็บงานนี้ไว้ก่อนได้โดยไม่ต้องเลือกคู่มือ" :
+        data.documents.some(d=>d.eligible && !d.review_only) ? "เปิดคู่มือด้านล่างแล้วเลือก “ใช้เป็นหลักฐาน” เพื่อให้ AI ช่วยร่าง" :
+        data.documents.some(reviewOnly) ? "อ่านเทียบได้ หากต้องการให้ AI ร่าง ลองค้นหาคู่มือที่ใช้เป็นหลักฐานได้" :
         "ไม่มีหลักฐานที่ใช้ร่างได้ ลองเปลี่ยนคำค้น หรือกรอกร่างเองเมื่อมีเอกสารยืนยัน";
       const refs = caseSources(reviewGuide(ticket).sample);
+      const cards = new Map();
       const more = part("details", null, "jq-more-docs");
-      const linked = data.documents.slice(3).filter(doc => refs.some(s => s.id === doc.id));
-      if (data.documents.length > 3) more.append(part("summary", "ดูตัวเลือกอื่นอีก " + number(data.documents.length - 3) +
+      const linked = data.documents.slice(visible).filter(doc => refs.some(s => s.id === doc.id));
+      if (data.documents.length > visible) more.append(part("summary", (visible ? "ดูตัวเลือกอื่นอีก " : "ดูผลค้น ") + number(data.documents.length - visible) +
         " ฉบับ" + (linked.length ? " · มีเล่มที่เกี่ยวข้องกับตัวอย่าง " + number(linked.length) + " ฉบับ" : "")));
       for (const [index, doc] of data.documents.entries()) {
         const card = sourceLine(doc);
+        cards.set(doc.id,{doc,card});
         const ref = refs.find(s => s.id === doc.id);
         if (ref) card.querySelector("summary").append(part("span",
           ref.revision === doc.revision ? "เกี่ยวข้องกับตัวอย่าง" : "ตัวอย่างอ้างถึงฉบับ " + ref.revision, "badge"));
         const actions = part("div",null,"jq-tools");
-        if (doc.eligible) {
+        if (doc.eligible && !doc.review_only) {
           const select = command("ใช้เป็นหลักฐาน", () => {
             if (selection.size>=5) return statusLine(aiStatus,"เลือกได้สูงสุด 5 ฉบับ",true);
             selection.set(doc.id,doc);
@@ -2138,25 +2227,33 @@
           select.dataset.selectDoc = String(doc.id);
           actions.append(select);
         }
-        if (doc.editable && !ticket.editor_target) actions.append(command("แก้บทความนี้", async () => {
+        if (doc.editable && !doc.review_only && !ticket.editor_target) actions.append(command("แก้บทความนี้", async () => {
           await selectTarget(doc);
           if (targetDoc !== doc) return;
           card.open = false;
           el("qualityFields").scrollIntoView({block:"start"});
         }));
-        if (!doc.eligible) actions.append(part("small","ใช้ตรวจเทียบได้เท่านั้น"));
+        if (!doc.eligible && !reviewOnly(doc)) actions.append(part("small","ใช้ตรวจเทียบได้เท่านั้น"));
         card.append(actions, card.querySelector(".jq-copy"));
-        (index < 3 ? evidence : more).append(card);
+        (index < visible ? evidence : more).append(card);
       }
-      if (data.documents.length > 3) evidence.append(more);
-      notes(evidence,data.warnings,true);
+      if (data.documents.length > visible) evidence.append(more);
+      notes(visible ? evidence : more,data.warnings,true);
+      if (!reviewGuide(ticket).web) showGuide(data.guide, cards);
     }
     async function askEditor(name) {
       if (!canPublish || !ticket || aiBusy || writing || stage!=="edit") return;
       const query = queryField.value.trim();
       if (!query) return statusLine(aiStatus,"กรุณาระบุคำค้น",true);
-      const find = name==="QUALITY_FIND";
+      const suggest = name==="QUALITY_SUGGEST";
+      const find = name==="QUALITY_FIND" || suggest;
+      if (suggest && (reviewGuide(ticket).web || pendingTarget())) return;
       const args = {query};
+      if (find && !reviewGuide(ticket).web) {
+        args.review_id = ticket.id;
+        args.review_version = ticket.version;
+        if (ticket.last_seen) args.review_seen = ticket.last_seen;
+      }
       if (ticket.editor_target || targetDoc) args.target_id = ticket.editor_target || targetDoc.id;
       if (!find) {
         if (!selection.size || pendingTarget()) return;
@@ -2177,14 +2274,13 @@
       }
       aiBusy = true;
       clearResult();
-      if (find) { sourceHint = "กำลังหาเอกสารประกอบ…"; evidence.replaceChildren(); }
-      statusLine(aiStatus,find ? "กำลังค้นคู่มือ…" : "กำลังเทียบหลักฐานด้วย Gemini…");
+      if (find) { sourceHint = "กำลังหาเอกสารประกอบ…"; clearGuide(); evidence.replaceChildren(); }
+      statusLine(aiStatus,suggest ? "กำลังให้ AI ช่วยเลือกคู่มือ…" : find ? "กำลังค้นคู่มือ…" : "กำลังเทียบหลักฐานด้วย Gemini…");
       controls();
       try {
         const data = await tool(name,args);
         if (!data.ok) throw Error();
         if (find) {
-          renderDocuments(data);
           if (args.target_id) {
             const current = data.documents.find(d=>d.id===args.target_id);
             if (!current?.editable || current.revision!==(ticket.editor_revision || targetDoc?.revision)) {
@@ -2194,7 +2290,10 @@
             targetDoc = current;
             targetStale = false;
           }
+          renderDocuments(data);
           statusLine(aiStatus,data.documents.length ? "พบ " + data.documents.length + " ฉบับ · เป็นเพียงตัวเลือก ไม่ต้องตรวจทุกเล่ม" : "ไม่พบคู่มือที่ตรงคำค้น บางเอกสารอาจอยู่ระหว่างตรวจสอบหรือมีข้อมูลที่ใช้กับ AI ไม่ได้");
+          if (suggest && guideBox.hidden) statusLine(aiStatus,"ยังแนะนำคู่มือไม่ได้ ลองระบุชื่อระบบและสิ่งที่ต้องการทราบ",true);
+          if (suggest) aiStatus.scrollIntoView({block:"start"});
         } else {
           notes(aiResult,data.warnings,true);
           notes(aiResult,data.findings);
@@ -2215,7 +2314,7 @@
           if (aiResult.childElementCount) aiResult.scrollIntoView({block:"start"});
         }
       } catch(err) {
-        if (find) sourceHint = "";
+        if (find) { sourceHint = ""; clearGuide(); }
         statusLine(aiStatus,toolProblem(err),true);
         aiStatus.scrollIntoView({block:"nearest"});
       } finally { aiBusy=false; controls(); }
@@ -2231,8 +2330,9 @@
       choice?.focus({preventScroll:true});
     };
     el("qualityFind").onclick=()=>askEditor("QUALITY_FIND");
+    el("qualitySuggest").onclick=()=>askEditor("QUALITY_SUGGEST");
     queryField.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();askEditor("QUALITY_FIND");}};
-    queryField.oninput=()=>{sourceHint=""; clearResult(); evidence.replaceChildren(); controls();};
+    queryField.oninput=()=>{sourceHint=""; clearGuide(); clearResult(); evidence.replaceChildren(); controls();};
     el("qualityGenerate").onclick=()=>askEditor("QUALITY_GENERATE");
     el("qualityVerify").onclick=()=>askEditor("QUALITY_CHECK");
 
@@ -2467,6 +2567,7 @@
       el("qualityCompareApproved").disabled = false;
       el("qualityCompared").replaceChildren();
       queryField.value = String(row.topic || "").slice(0,160);
+      queryExamples(row);
       el("qualityContext").textContent = mask(`${row.topic} · ${row.intent}`);
       renderCase(row);
       const tip = recommendation(row);
